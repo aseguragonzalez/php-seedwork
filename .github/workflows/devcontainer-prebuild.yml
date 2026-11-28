@@ -31,4 +31,4 @@ jobs:
       with:
         imageName: ghcr.io/aseguragonzalez/php-seedwork-devcontainer
         push: always
-        runCmd: "true"
+        runCmd: 'true'
