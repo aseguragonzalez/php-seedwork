@@ -1,5 +1,5 @@
 {
-  "$schema": "https://github.com/aseguragonzalez/claude-workspace/schemas/contract.schema.json",
+  "$schema": "https://raw.githubusercontent.com/aseguragonzalez/claude-workspace/main/schemas/contract.schema.json",
   "components": [
     {
       "gates": {
@@ -32,7 +32,6 @@
     "quirks": [
       "The repository's own CLAUDE.md, .claude/skills/gh-workflow, .github/CONTRIBUTING.md and pull request template still use closing keywords; this contract's 'Relates to #N' wins, because an issue is done only once its release is on Packagist.",
       "The devcontainer's compose file publishes host port 8001 (MkDocs), so a second worktree stack cannot bind it while another stack runs.",
-      "The postCreateCommand (.devcontainer/setup.sh) runs 'pre-commit install', which needs a usable .git inside the container; a worktree's .git file points to the main checkout outside the mount.",
       "The devcontainer runs PHP 8.5 while CI runs PHP 8.4 and composer.json pins platform PHP 8.4.",
       "CI runs 'make test' with Xdebug coverage uploaded to Codecov; the local unit gate runs the no-coverage variant.",
       "The required check 'Build image and run checks' builds the devcontainer and runs 'make install check test-examples' only when .devcontainer/ or its workflow changed, and passes as a no-op otherwise.",
