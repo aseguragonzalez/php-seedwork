@@ -37,7 +37,8 @@
       "CI runs 'make test' with Xdebug coverage uploaded to Codecov; the local unit gate runs the no-coverage variant.",
       "The required check 'Build image and run checks' builds the devcontainer and runs 'make install check test-examples' only when .devcontainer/ or its workflow changed, and passes as a no-op otherwise.",
       "main accepts squash merges only and requires a code owner's approval and resolved review threads.",
-      "The repository has no 'ready' label yet."
+      "The repository has no 'ready' label yet.",
+      "pre-commit run --all-files runs inside the devcontainer, not on the host: the PHP hooks are language: system and call make cs / make stan, which need composer (CLAUDE.md: every command, pre-commit included, runs in the devcontainer)."
     ],
     "requiredChecks": [
       "CodeQL",
