@@ -8,8 +8,8 @@ use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\Events\AccountOpened;
 use Examples\BankAccount\Domain\Events\MoneyDeposited;
 use Examples\BankAccount\Domain\Events\MoneyWithdrawn;
-use Examples\BankAccount\Domain\Exceptions\CurrencyMismatchException;
-use Examples\BankAccount\Domain\Exceptions\InsufficientFundsException;
+use Examples\BankAccount\Domain\Exceptions\CurrencyMismatch;
+use Examples\BankAccount\Domain\Exceptions\InsufficientFunds;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 use Examples\BankAccount\Domain\ValueObjects\Money;
@@ -92,7 +92,7 @@ final class BankAccountTest extends TestCase
     {
         $account = BankAccount::create(initialBalance: new AccountBalance(50, Currency::USD));
 
-        $this->expectException(InsufficientFundsException::class);
+        $this->expectException(InsufficientFunds::class);
         $account->withdraw(new Money(100, Currency::USD));
     }
 
@@ -100,7 +100,7 @@ final class BankAccountTest extends TestCase
     {
         $account = BankAccount::create(initialBalance: new AccountBalance(100, Currency::USD));
 
-        $this->expectException(CurrencyMismatchException::class);
+        $this->expectException(CurrencyMismatch::class);
         $account->deposit(new Money(50, Currency::EUR));
     }
 
@@ -108,7 +108,7 @@ final class BankAccountTest extends TestCase
     {
         $account = BankAccount::create(initialBalance: new AccountBalance(100, Currency::USD));
 
-        $this->expectException(CurrencyMismatchException::class);
+        $this->expectException(CurrencyMismatch::class);
         $account->withdraw(new Money(30, Currency::EUR));
     }
 }

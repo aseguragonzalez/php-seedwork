@@ -38,7 +38,7 @@ final readonly class Email extends ValueObject
     protected function validate(): void
     {
         if (! filter_var($this->value, FILTER_VALIDATE_EMAIL)) {
-            throw new InvalidEmailException($this->value);
+            throw new InvalidEmail($this->value);
         }
     }
 
@@ -131,7 +131,7 @@ final readonly class Account extends AggregateRoot
     public function deposit(Money $amount): self
     {
         if ($amount->amount <= 0) {
-            throw new InvalidDepositAmountException((string) $this->id);
+            throw new InvalidDepositAmount((string) $this->id);
         }
 
         return new self(
@@ -190,17 +190,17 @@ final readonly class Money extends ValueObject
     protected function validate(): void
     {
         if ($this->amount < 0) {
-            throw new NegativeAmountException($this->amount);
+            throw new NegativeAmount($this->amount);
         }
         if (empty($this->currency)) {
-            throw new EmptyCurrencyException();
+            throw new EmptyCurrency();
         }
     }
 
     public function add(Money $other): self
     {
         if ($this->currency !== $other->currency) {
-            throw new CurrencyMismatchException($this->currency, $other->currency);
+            throw new CurrencyMismatch($this->currency, $other->currency);
         }
         return new self($this->amount + $other->amount, $this->currency);
     }
@@ -335,7 +335,7 @@ declare(strict_types=1);
 
 namespace MyService\Domain;
 
-final class AccountNotFoundException extends \DomainException
+final class AccountNotFound extends \DomainException
 {
     public function __construct(string $accountId)
     {
@@ -343,7 +343,7 @@ final class AccountNotFoundException extends \DomainException
     }
 }
 
-final class InsufficientFundsException extends \DomainException
+final class InsufficientFunds extends \DomainException
 {
     public function __construct(string $accountId, int $available, int $requested)
     {
@@ -357,10 +357,10 @@ final class InsufficientFundsException extends \DomainException
 **Key points**
 - Extend PHP's stdlib `\DomainException` — the seedwork does not provide a custom base class.
 - `\DomainException` subclasses are the only correct way to signal business rule violations.
-- The class name **is** the published error code: `RegistryCommandBus` converts the short class name from
-  PascalCase to snake_case to build the `ResultError` code — `InsufficientFundsException` emits
-  `insufficient_funds_exception`. Renaming the class is therefore a breaking change for API consumers, not a
-  refactor. This package's examples use the `Exception` suffix.
+- Name the class after the rule, without an `Exception` suffix (`InsufficientFunds`, `AccountNotFound`). The class
+  name **is** the published error code: `RegistryCommandBus` converts the short class name from PascalCase to
+  snake_case to build the `ResultError` code — `InsufficientFunds` emits `insufficient_funds`. Renaming the class
+  is therefore a breaking change for API consumers, not a refactor.
 - The **constructor message is the human-readable description**: include the relevant context (IDs, amounts) so logs and API responses are self-explanatory without having to look up the code.
 - Caught by `RegistryCommandBus` and converted to `Result::failed(...)` automatically — handlers never catch them.
 - Infrastructure exceptions (`\PDOException`, etc.) propagate as-is — do not wrap in `\DomainException`.
@@ -451,7 +451,7 @@ use MyService\Domain\AccountId;
 use MyService\Domain\AccountRepository;
 use MyService\Domain\Money;
 
-final readonly class OpenAccountCommandHandler implements OpenAccount
+final readonly class OpenAccountHandler implements OpenAccount
 {
     public function __construct(
         private AccountRepository $accounts,
@@ -560,7 +560,7 @@ use SeedWork\Application\Maybe;
 use SeedWork\Application\Query;
 use MyService\Application\ReadRepositories\AccountReadRepository;
 
-final readonly class GetBalanceQueryHandler implements GetBalance
+final readonly class GetBalanceHandler implements GetBalance
 {
     public function __construct(
         private AccountReadRepository $readRepository,
@@ -591,7 +591,7 @@ final readonly class GetBalanceQueryHandler implements GetBalance
 - Prefer a **read repository** (application-layer port returning projections/DTOs) once a query spans more
   than one aggregate or needs a shape the domain repository doesn't expose. For a single-aggregate read, it
   is acceptable to depend on the domain repository directly and project inside the handler — see
-  `GetBankAccountStatusQueryHandler` in the example. Don't introduce a read port purely on principle.
+  `GetBankAccountStatusHandler` in the example. Don't introduce a read port purely on principle.
 - Return `Maybe::nothing()` for both not-found and unauthorized — do not leak resource existence.
 - The query bus maps no exception to a result: a `\DomainException` thrown in the handler (e.g. by an id value
   object) reaches the caller. Reject malformed input in the query's `validate()` instead.
@@ -620,7 +620,7 @@ use SeedWork\Application\IntegrationEvent;
 
 final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 {
-    public const string TYPE = 'accounts.account_opened';
+    public const string TYPE = 'accounts.account-opened';
     public const string VERSION = '1';
 
     public function __construct(
@@ -677,7 +677,7 @@ final readonly class AccountOpenedIntegrationEventHandler implements Integration
 ```
 
 **Key points**
-- `type` and `version` are constants on the concrete class, passed to `parent::__construct`. Namespace `type` by bounded context (`accounts.account_opened`).
+- `type` and `version` are constants on the concrete class, passed to `parent::__construct`. Namespace `type` by bounded context in kebab-case (`accounts.account-opened`).
 - Pass the domain event's `occurredAt` to `parent::__construct` so the integration event keeps the time of the fact; extra context goes in `metadata`.
 - `aggregateId` identifies the source aggregate — pass it from the domain event.
 - `correlationId` is mandatory on every integration event — propagate it from the execution context.
@@ -764,7 +764,7 @@ $this->taskScheduler->schedule(new SendWelcomeEmailTask(
 ```
 
 **Key points**
-- Name the class imperative + `Task`; `TYPE` is a string constant namespaced by bounded context (`accounts.send-welcome-email`), used by the worker to route the task to the correct `TaskHandler`.
+- Name the class imperative + `Task`; `TYPE` is a string constant in kebab-case, namespaced by bounded context (`accounts.send-welcome-email`), used by the worker to route the task to the correct `TaskHandler`.
 - `BackgroundTask` generates no id: pass one.
 - Schedule from a `DomainEventHandler` via `$taskScheduler->schedule($task)` — never from the aggregate.
 - `TaskHandler` implementations must be **idempotent** by task ID — at-least-once execution is the delivery guarantee.
@@ -985,8 +985,8 @@ use SeedWork\Infrastructure\RegistryCommandBus;
 
 // 1. Build the registry and register handlers
 $registry = new RegistryCommandBus();
-$registry->register(OpenAccountCommand::class, new OpenAccountCommandHandler($publishingRepository));
-$registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));
+$registry->register(OpenAccountCommand::class, new OpenAccountHandler($publishingRepository));
+$registry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));
 
 // 2. Compose the bus pipeline
 $commandBus = (new CommandBusBuilder($registry))
@@ -1018,7 +1018,7 @@ use SeedWork\Infrastructure\QueryBusBuilder;
 use SeedWork\Infrastructure\RegistryQueryBus;
 
 $registry = new RegistryQueryBus();
-$registry->register(GetBalanceQuery::class, new GetBalanceQueryHandler($readRepository));
+$registry->register(GetBalanceQuery::class, new GetBalanceHandler($readRepository));
 
 $queryBus = (new QueryBusBuilder($registry))->build();
 ```
@@ -1089,17 +1089,18 @@ $domainEventBus->reset();
 | Classes, interfaces, enums | `PascalCase` | `AccountRepository`, `OpenAccountCommand` |
 | Methods | `camelCase` | `findById`, `getDomainEvents`, `handle` |
 | Properties | `camelCase` | `$accountId`, `$occurredAt` |
-| Files | `PascalCase.php` | `OpenAccountCommandHandler.php` |
+| Files | `PascalCase.php` | `OpenAccountHandler.php` |
 | Namespaces | `PascalCase`, mirror directory structure | `MyService\Application\OpenAccount` |
 | Constants | `UPPER_SNAKE_CASE` | `TYPE`, `VERSION` |
-| Commands | `{Verb}{Noun}Command` | `OpenAccountCommand`, `DepositMoneyCommand` |
-| Queries | `{Get/Find}{Noun}Query` | `GetBalanceQuery`, `FindTransactionQuery` |
-| Use case interfaces | imperative, no suffix | `OpenAccount`, `WithdrawMoney` |
-| Command handlers | `{Command}Handler` | `OpenAccountCommandHandler` |
-| Query handlers | `{Query}Handler` | `GetBankAccountStatusQueryHandler` |
+| Use case interfaces | imperative, no suffix | `OpenAccount`, `GetBalance` |
+| Commands | `{UseCase}Command` | `OpenAccountCommand`, `DepositMoneyCommand` |
+| Queries | `{UseCase}Query` | `GetBalanceQuery`, `FindTransactionQuery` |
+| Command and query handlers | `{UseCase}Handler` | `OpenAccountHandler`, `GetBalanceHandler` |
+| Domain exceptions | the violated rule, no suffix | `InsufficientFunds`, `AccountNotFound` |
 | Domain Events | Past tense, `PascalCase` | `AccountOpened`, `MoneyDeposited` |
 | Integration Events | Past tense + suffix | `AccountOpenedIntegrationEvent` |
 | Background Tasks | Imperative + suffix | `SendWelcomeEmailTask` |
+| Integration event and task `TYPE` | kebab-case, namespaced by bounded context | `accounts.account-opened`, `accounts.send-welcome-email` |
 | Repositories | `{Aggregate}Repository` | `AccountRepository` |
 | Read Repositories | `{Aggregate}ReadRepository` | `AccountReadRepository` |
 | InMemory test doubles | `InMemory{Aggregate}Repository` | `InMemoryAccountRepository` |

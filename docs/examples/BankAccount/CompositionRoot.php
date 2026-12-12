@@ -6,18 +6,18 @@ namespace Examples\BankAccount;
 
 use Examples\BankAccount\Application\AccountOpened\AccountOpenedDomainEventHandler;
 use Examples\BankAccount\Application\DepositMoney\DepositMoneyCommand;
-use Examples\BankAccount\Application\DepositMoney\DepositMoneyCommandHandler;
+use Examples\BankAccount\Application\DepositMoney\DepositMoneyHandler;
+use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusHandler;
 use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQuery;
-use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQueryHandler;
 use Examples\BankAccount\Application\OpenAccount\OpenAccountCommand;
-use Examples\BankAccount\Application\OpenAccount\OpenAccountCommandHandler;
+use Examples\BankAccount\Application\OpenAccount\OpenAccountHandler;
 use Examples\BankAccount\Application\RequestContext;
 use Examples\BankAccount\Application\SendWelcomeEmail\SendWelcomeEmailTask;
 use Examples\BankAccount\Application\SendWelcomeEmail\SendWelcomeEmailTaskHandler;
 use Examples\BankAccount\Application\TransferMoney\TransferMoneyCommand;
-use Examples\BankAccount\Application\TransferMoney\TransferMoneyCommandHandler;
+use Examples\BankAccount\Application\TransferMoney\TransferMoneyHandler;
 use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyCommand;
-use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyCommandHandler;
+use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyHandler;
 use Examples\BankAccount\Domain\Events\AccountOpened;
 use Examples\BankAccount\Infrastructure\InMemoryUnitOfWork;
 use Examples\BankAccount\Infrastructure\Repositories\InMemoryBankAccountRepository;
@@ -71,10 +71,10 @@ final class CompositionRoot
         $publishingRepository = new PublishingBankAccountRepository($repository, $domainEventBus);
 
         $commandRegistry = new RegistryCommandBus();
-        $commandRegistry->register(OpenAccountCommand::class, new OpenAccountCommandHandler($publishingRepository));
-        $commandRegistry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));
-        $commandRegistry->register(WithdrawMoneyCommand::class, new WithdrawMoneyCommandHandler($publishingRepository));
-        $commandRegistry->register(TransferMoneyCommand::class, new TransferMoneyCommandHandler($publishingRepository));
+        $commandRegistry->register(OpenAccountCommand::class, new OpenAccountHandler($publishingRepository));
+        $commandRegistry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));
+        $commandRegistry->register(WithdrawMoneyCommand::class, new WithdrawMoneyHandler($publishingRepository));
+        $commandRegistry->register(TransferMoneyCommand::class, new TransferMoneyHandler($publishingRepository));
 
         // The first step declared is the outermost: the transaction wraps the coordination step, so
         // domain event handlers (and the outbox writes they make) run before the commit.
@@ -85,7 +85,7 @@ final class CompositionRoot
         ;
 
         $queryRegistry = new RegistryQueryBus();
-        $queryRegistry->register(GetBankAccountStatusQuery::class, new GetBankAccountStatusQueryHandler($repository));
+        $queryRegistry->register(GetBankAccountStatusQuery::class, new GetBankAccountStatusHandler($repository));
         $this->queryBus = (new QueryBusBuilder($queryRegistry))->build();
     }
 

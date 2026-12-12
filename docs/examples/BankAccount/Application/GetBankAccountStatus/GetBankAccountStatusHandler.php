@@ -13,7 +13,7 @@ use SeedWork\Application\Query;
 /**
  * Handler for the GetBankAccountStatus query.
  */
-final readonly class GetBankAccountStatusQueryHandler implements GetBankAccountStatus
+final readonly class GetBankAccountStatusHandler implements GetBankAccountStatus
 {
     public function __construct(
         private BankAccountRepository $repository,

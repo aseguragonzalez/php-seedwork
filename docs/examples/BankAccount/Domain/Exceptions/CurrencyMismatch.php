@@ -6,7 +6,7 @@ namespace Examples\BankAccount\Domain\Exceptions;
 
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 
-final class CurrencyMismatchException extends \DomainException
+final class CurrencyMismatch extends \DomainException
 {
     public function __construct(Currency $account, Currency $operation)
     {

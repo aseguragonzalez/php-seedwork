@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Exceptions;
 
-final class TransactionInTheFutureException extends \DomainException
+final class TransactionInTheFuture extends \DomainException
 {
     public function __construct(\DateTimeImmutable $createdAt)
     {

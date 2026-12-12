@@ -19,7 +19,7 @@ Value objects are immutable and equal by value, not identity. Extend `ValueObjec
 ```php
 use SeedWork\Domain\ValueObject;
 
-final class InvalidAmountException extends \DomainException {}
+final class InvalidAmount extends \DomainException {}
 
 final readonly class Money extends ValueObject
 {
@@ -40,7 +40,7 @@ final readonly class Money extends ValueObject
     protected function validate(): void
     {
         if ($this->amount <= 0) {
-            throw new InvalidAmountException('Amount must be greater than 0');
+            throw new InvalidAmount('Amount must be greater than 0');
         }
     }
 }
@@ -83,7 +83,7 @@ final readonly class MoneyDeposited extends DomainEvent
 ```
 
 Key rules:
-- One named `\DomainException` subclass per rule, one class per file (shown together here for brevity). The command bus turns it into a failed `Result` whose code is the class name in snake_case (`invalid_amount_exception`).
+- One named `\DomainException` subclass per rule, one class per file (shown together here for brevity). The command bus turns it into a failed `Result` whose code is the class name in snake_case (`invalid_amount`).
 - Name events in past tense (`MoneyDeposited`, not `DepositMoney`).
 - Use UTC for `occurredAt`.
 - `equals()` is inherited and compares by string `id`.
@@ -199,7 +199,7 @@ final readonly class DepositMoneyCommand extends Command
 use SeedWork\Application\Command;
 use SeedWork\Application\CommandHandler;
 
-final readonly class DepositMoneyCommandHandler implements CommandHandler
+final readonly class DepositMoneyHandler implements CommandHandler
 {
     public function __construct(
         private BankAccountRepository $repository,
@@ -212,7 +212,7 @@ final readonly class DepositMoneyCommandHandler implements CommandHandler
     {
         $accountId = BankAccountId::fromString($command->accountId);
         $account = $this->repository->findById($accountId)
-            ?? throw new BankAccountNotFoundException($accountId);
+            ?? throw new BankAccountNotFound($accountId);
 
         $updated = $account->deposit($command->amount);
         $this->repository->save($updated);
@@ -252,7 +252,7 @@ use SeedWork\Application\Maybe;
 use SeedWork\Application\Query;
 use SeedWork\Application\QueryHandler;
 
-final readonly class GetAccountBalanceQueryHandler implements QueryHandler
+final readonly class GetAccountBalanceHandler implements QueryHandler
 {
     public function __construct(private BankAccountRepository $repository) {}
 
@@ -284,7 +284,7 @@ use SeedWork\Infrastructure\RegistryCommandBus;
 $domainEventBus = new DeferredDomainEventBus();
 
 $registry = new RegistryCommandBus();
-$registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));
+$registry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));
 
 $commandBus = (new CommandBusBuilder($registry))
     ->withTransaction($unitOfWork)                 // wraps in DB transaction
@@ -369,8 +369,8 @@ $domainEventBus->subscribe(AccountOpened::class, new AccountOpenedDomainEventHan
 $publishingRepo = new PublishingBankAccountRepository($repository, $domainEventBus);
 
 $registry = new RegistryCommandBus();
-$registry->register(OpenAccountCommand::class, new OpenAccountCommandHandler($publishingRepo));
-$registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepo));
+$registry->register(OpenAccountCommand::class, new OpenAccountHandler($publishingRepo));
+$registry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepo));
 
 $commandBus = (new CommandBusBuilder($registry))
     ->withDomainEventCoordination($domainEventBus)

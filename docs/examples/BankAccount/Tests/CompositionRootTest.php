@@ -72,7 +72,7 @@ final class CompositionRootTest extends TestCase
         $result = $root->commandBus()->dispatch(new TransferMoneyCommand($from, $to, 5, 'EUR'));
 
         $this->assertTrue($result->isFailed());
-        $this->assertSame('currency_mismatch_exception', $result->errors()[0]->code);
+        $this->assertSame('currency_mismatch', $result->errors()[0]->code);
         $status = $root->queryBus()->ask(new GetBankAccountStatusQuery($from))->value();
         $this->assertInstanceOf(BankAccountStatusResult::class, $status);
         $this->assertSame(10, $status->balance->amount);
@@ -87,6 +87,6 @@ final class CompositionRootTest extends TestCase
         $result = $root->commandBus()->dispatch(new WithdrawMoneyCommand($accountId, 1, 'EUR'));
 
         $this->assertTrue($result->isFailed());
-        $this->assertSame('insufficient_funds_exception', $result->errors()[0]->code);
+        $this->assertSame('insufficient_funds', $result->errors()[0]->code);
     }
 }

@@ -9,8 +9,8 @@ use Examples\BankAccount\Domain\Events\MoneyDeposited;
 use Examples\BankAccount\Domain\Events\MoneyTransferredIn;
 use Examples\BankAccount\Domain\Events\MoneyTransferredOut;
 use Examples\BankAccount\Domain\Events\MoneyWithdrawn;
-use Examples\BankAccount\Domain\Exceptions\CurrencyMismatchException;
-use Examples\BankAccount\Domain\Exceptions\InsufficientFundsException;
+use Examples\BankAccount\Domain\Exceptions\CurrencyMismatch;
+use Examples\BankAccount\Domain\Exceptions\InsufficientFunds;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Money;
 use Examples\BankAccount\Domain\ValueObjects\TransactionType;
@@ -60,7 +60,7 @@ final readonly class BankAccount extends AggregateRoot
         $this->assertSameCurrency($amount);
 
         if ($this->balance->amount < $amount->amount) {
-            throw InsufficientFundsException::forWithdrawal($this->balance->amount, $amount->amount);
+            throw InsufficientFunds::forWithdrawal($this->balance->amount, $amount->amount);
         }
 
         $newBalance = new AccountBalance(
@@ -102,7 +102,7 @@ final readonly class BankAccount extends AggregateRoot
         $this->assertSameCurrency($amount);
 
         if ($this->balance->amount < $amount->amount) {
-            throw InsufficientFundsException::forWithdrawal($this->balance->amount, $amount->amount);
+            throw InsufficientFunds::forWithdrawal($this->balance->amount, $amount->amount);
         }
 
         $newBalance = new AccountBalance(
@@ -157,7 +157,7 @@ final readonly class BankAccount extends AggregateRoot
     private function assertSameCurrency(Money $amount): void
     {
         if ($this->balance->currency !== $amount->currency) {
-            throw new CurrencyMismatchException($this->balance->currency, $amount->currency);
+            throw new CurrencyMismatch($this->balance->currency, $amount->currency);
         }
     }
 }

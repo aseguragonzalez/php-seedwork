@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\ValueObjects;
 
-use Examples\BankAccount\Domain\Exceptions\InvalidAmountException;
+use Examples\BankAccount\Domain\Exceptions\InvalidAmount;
 use SeedWork\Domain\ValueObject;
 
 final readonly class Money extends ValueObject
@@ -26,7 +26,7 @@ final readonly class Money extends ValueObject
     protected function validate(): void
     {
         if ($this->amount <= 0) {
-            throw new InvalidAmountException($this->amount);
+            throw new InvalidAmount($this->amount);
         }
     }
 }

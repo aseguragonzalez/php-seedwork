@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Exceptions;
 
-final class NegativeBalanceException extends \DomainException
+final class NegativeBalance extends \DomainException
 {
     public function __construct(int $amount)
     {

@@ -17,7 +17,7 @@ use SeedWork\Application\IntegrationEvent;
  */
 final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 {
-    public const string TYPE = 'banking.bank_account.account_opened';
+    public const string TYPE = 'banking.account-opened';
     public const string VERSION = '1';
 
     /**

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\GetBankAccountStatus\BankAccountStatusResult;
+use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusHandler;
 use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQuery;
-use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQueryHandler;
 use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
@@ -32,7 +32,7 @@ final class GetBankAccountStatusHandlerTest extends TestCase
         $registry = new RegistryQueryBus();
         $registry->register(
             GetBankAccountStatusQuery::class,
-            new GetBankAccountStatusQueryHandler($repository)
+            new GetBankAccountStatusHandler($repository)
         );
         $bus = (new QueryBusBuilder($registry))->build();
 
@@ -53,7 +53,7 @@ final class GetBankAccountStatusHandlerTest extends TestCase
         $registry = new RegistryQueryBus();
         $registry->register(
             GetBankAccountStatusQuery::class,
-            new GetBankAccountStatusQueryHandler($repository)
+            new GetBankAccountStatusHandler($repository)
         );
         $bus = (new QueryBusBuilder($registry))->build();
 

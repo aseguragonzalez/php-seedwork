@@ -203,7 +203,7 @@ A query is a **request for data with no side effects**.
 **Key points**
 - Returns `Maybe<TResult>` — either a result or nothing.
 - Query handlers are strictly read-only. No state changes, no command dispatching.
-- Prefer **read repositories** (ad-hoc ports defined in the application layer) once a query needs a projection the aggregate doesn't give. For a single-aggregate read, depending on the domain repository and projecting in the handler is acceptable (the example's `GetBankAccountStatusQueryHandler` does).
+- Prefer **read repositories** (ad-hoc ports defined in the application layer) once a query needs a projection the aggregate doesn't give. For a single-aggregate read, depending on the domain repository and projecting in the handler is acceptable (the example's `GetBankAccountStatusHandler` does).
 - Returns DTOs (plain data objects with primitive fields) — never domain entities.
 
 **Do**
@@ -256,7 +256,7 @@ Two outbound ports at the application layer manage **eventual side effects**:
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).
 
 **Do**
-- Call `IntegrationEventPublisher.publish` and `TaskScheduler.schedule` from command handlers or domain event handlers — never from the domain layer.
+- Call `IntegrationEventPublisher.publish` and `TaskScheduler.schedule` only from domain event handlers — never from command handlers, never from the domain layer. The command handler's aggregate records a domain event; its handler publishes or schedules, inside the same transaction.
 
 **Don't**
 - Assume synchronous delivery.

@@ -46,7 +46,7 @@ The abstract base classes (`AggregateRoot`, `Entity`, `ValueObject`, `DomainEven
 
 ### Exceptions
 
-- **DomainException** (PHP stdlib `\DomainException`): Base for domain errors. Extend to define concrete exceptions in your bounded context, one class (and file) per rule. No seedwork wrapper — consumers extend the stdlib class directly. `RegistryCommandBus` turns any `\DomainException` thrown during `handle()` into `Result::failed()` with the short class name in snake_case as the code (`InsufficientFundsException` → `insufficient_funds_exception`).
+- **DomainException** (PHP stdlib `\DomainException`): Base for domain errors. Extend to define concrete exceptions in your bounded context, one class (and file) per rule. No seedwork wrapper — consumers extend the stdlib class directly. `RegistryCommandBus` turns any `\DomainException` thrown during `handle()` into `Result::failed()` with the short class name in snake_case as the code (`InsufficientFunds` → `insufficient_funds`).
 
 ---
 
@@ -292,8 +292,8 @@ $domainBus->subscribe(
 $publishingRepository = new PublishingBankAccountRepository($repository, $domainBus);
 
 $registry = new RegistryCommandBus();
-$registry->register(OpenAccountCommand::class,  new OpenAccountCommandHandler($publishingRepository));
-$registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));
+$registry->register(OpenAccountCommand::class,  new OpenAccountHandler($publishingRepository));
+$registry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));
 
 $commandBus = (new CommandBusBuilder($registry))
     ->withTransaction($unitOfWork)
