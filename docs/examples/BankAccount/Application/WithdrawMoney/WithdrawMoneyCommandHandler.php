@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Application\WithdrawMoney;
 
 use Examples\BankAccount\Domain\Entities\BankAccountId;
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\BankAccountNotFoundException;
 use Examples\BankAccount\Domain\Repositories\BankAccountRepository;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 use Examples\BankAccount\Domain\ValueObjects\Money;
@@ -26,7 +26,7 @@ final readonly class WithdrawMoneyCommandHandler implements WithdrawMoney
         $amount = new Money($command->amount, Currency::from($command->currency));
 
         $account = $this->repository->findById($accountId)
-            ?? throw new BankAccountException("BankAccount '{$accountId->value}' not found");
+            ?? throw new BankAccountNotFoundException($accountId);
 
         $this->repository->save($account->withdraw($amount));
     }

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Entities;
 
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\InvalidTransactionIdException;
 
 final readonly class TransactionId
 {
     private function __construct(public string $value)
     {
         if (!preg_match('/^txn-[a-z0-9.-]+$/', $this->value)) {
-            throw new BankAccountException('Transaction id must start with "txn-"');
+            throw new InvalidTransactionIdException($this->value);
         }
     }
 

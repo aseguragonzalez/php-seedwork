@@ -12,6 +12,7 @@ use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 use Examples\BankAccount\Infrastructure\Repositories\InMemoryBankAccountRepository;
 use PHPUnit\Framework\TestCase;
+use SeedWork\Application\ValidationErrors;
 use SeedWork\Infrastructure\QueryBusBuilder;
 use SeedWork\Infrastructure\RegistryQueryBus;
 
@@ -59,5 +60,12 @@ final class GetBankAccountStatusHandlerTest extends TestCase
         $maybe = $bus->ask(new GetBankAccountStatusQuery('acc-nonexistent.0'));
 
         $this->assertFalse($maybe->hasValue());
+    }
+
+    public function testMalformedAccountIdFailsValidationOnInstantiation(): void
+    {
+        $this->expectException(ValidationErrors::class);
+
+        new GetBankAccountStatusQuery('not-an-account-id');
     }
 }

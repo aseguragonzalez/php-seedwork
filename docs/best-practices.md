@@ -83,7 +83,7 @@ An aggregate is a **consistency boundary**. It groups one or more entities and v
 
 **Do**
 - Design the aggregate around the business invariants it must enforce.
-- Use `reconstitute` (or equivalent) static factory when loading from persistence — no events.
+- Use a `build` static factory when loading from persistence — no events. Repositories store that form, so a later load doesn't carry events that were already published.
 
 **Don't**
 - Put infrastructure or application logic inside the aggregate.
@@ -203,7 +203,7 @@ A query is a **request for data with no side effects**.
 **Key points**
 - Returns `Maybe<TResult>` — either a result or nothing.
 - Query handlers are strictly read-only. No state changes, no command dispatching.
-- Use **read repositories** (ad-hoc ports defined in the application layer), not the domain repository. The domain repository loads full aggregates; queries often need projections.
+- Prefer **read repositories** (ad-hoc ports defined in the application layer) once a query needs a projection the aggregate doesn't give. For a single-aggregate read, depending on the domain repository and projecting in the handler is acceptable (the example's `GetBankAccountStatusQueryHandler` does).
 - Returns DTOs (plain data objects with primitive fields) — never domain entities.
 
 **Do**
@@ -404,10 +404,11 @@ A domain event is an **in-process fact within the same bounded context**.
 - Processed by `DomainEventHandler` implementations registered on the `DomainEventBus`.
 - Handlers run within the same transaction as the command — if the transaction rolls back, their transactional effects are rolled back.
 - The `DomainEventPublishingRepository` decorator publishes recorded events automatically after `save` to the configured `DomainEventBus`. When that bus is deferred, this means the events are buffered on `save` and the handlers execute later, after the command handler completes but before the transaction commits. Handlers are unaware of the publishing mechanism.
-- The deferred bus (`DeferredDomainEventBus`) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID — saving the same aggregate twice in one transaction does not duplicate events.
+- The deferred bus (`DeferredDomainEventBus`) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID within one command — saving the same aggregate twice in one transaction does not duplicate events. Across commands it is the repository's job: it stores the aggregate without its events.
 
 **Do**
 - Use domain events for intra-bounded-context reactions: updating a read model, enforcing a cross-aggregate invariant reactively, triggering a follow-up operation within the same service.
+- A handler that changes another aggregate must not save it through a `DomainEventPublishingRepository` over the same `DeferredDomainEventBus`: publishing during `dispatch()` throws `\LogicException`. Schedule a background task for the follow-up instead, or save through the undecorated repository (that aggregate's events are then not published).
 
 **Don't**
 - Use domain events to notify other services or bounded contexts.

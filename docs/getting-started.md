@@ -14,10 +14,12 @@ Requires **PHP 8.4** or later.
 
 ## 1. Creating a Value Object
 
-Value objects are immutable and equal by value, not identity. Extend `ValueObject`, add `readonly` properties, and implement `equals()` and `validate()`.
+Value objects are immutable and equal by value, not identity. Extend `ValueObject` (the subclass must be `readonly`, like the base), add properties, and implement `equals()` and `validate()`. The base constructor calls `validate()`, so promote the fields before calling `parent::__construct()`.
 
 ```php
 use SeedWork\Domain\ValueObject;
+
+final class InvalidAmountException extends \DomainException {}
 
 final readonly class Money extends ValueObject
 {
@@ -38,7 +40,7 @@ final readonly class Money extends ValueObject
     protected function validate(): void
     {
         if ($this->amount <= 0) {
-            throw new \DomainException('Amount must be greater than 0');
+            throw new InvalidAmountException('Amount must be greater than 0');
         }
     }
 }
@@ -81,6 +83,7 @@ final readonly class MoneyDeposited extends DomainEvent
 ```
 
 Key rules:
+- One named `\DomainException` subclass per rule, one class per file (shown together here for brevity). The command bus turns it into a failed `Result` whose code is the class name in snake_case (`invalid_amount_exception`).
 - Name events in past tense (`MoneyDeposited`, not `DepositMoney`).
 - Use UTC for `occurredAt`.
 - `equals()` is inherited and compares by string `id`.
@@ -94,6 +97,9 @@ Aggregates enforce invariants and raise domain events. Extend `AggregateRoot`, k
 ```php
 use SeedWork\Domain\AggregateRoot;
 
+/**
+ * @extends AggregateRoot<BankAccountId>
+ */
 final readonly class BankAccount extends AggregateRoot
 {
     private function __construct(
@@ -106,7 +112,13 @@ final readonly class BankAccount extends AggregateRoot
 
     public static function open(BankAccountId $id, int $initialBalance = 0): self
     {
-        return new self($id, $initialBalance, [AccountOpened::create($id, $initialBalance)]);
+        return new self($id, $initialBalance, [AccountOpened::create($id->value, $initialBalance)]);
+    }
+
+    // Rebuilds the aggregate from persisted state: no events.
+    public static function build(BankAccountId $id, int $balance): self
+    {
+        return new self($id, $balance);
     }
 
     public function deposit(int $amount): self
@@ -123,6 +135,8 @@ final readonly class BankAccount extends AggregateRoot
     protected function validate(): void {}
 }
 ```
+
+A repository stores the aggregate without its pending events (for example through `build()`); otherwise the next command that loads it publishes them again.
 
 ---
 
@@ -188,15 +202,17 @@ use SeedWork\Application\CommandHandler;
 final readonly class DepositMoneyCommandHandler implements CommandHandler
 {
     public function __construct(
-        private Repository $repository,
+        private BankAccountRepository $repository,
     ) {}
 
+    /**
+     * @param DepositMoneyCommand $command
+     */
     public function handle(Command $command): void
     {
-        /** @var DepositMoneyCommand $command */
         $accountId = BankAccountId::fromString($command->accountId);
         $account = $this->repository->findById($accountId)
-            ?? throw new \DomainException("BankAccount '{$accountId}' not found");
+            ?? throw new BankAccountNotFoundException($accountId);
 
         $updated = $account->deposit($command->amount);
         $this->repository->save($updated);
@@ -240,9 +256,11 @@ final readonly class GetAccountBalanceQueryHandler implements QueryHandler
 {
     public function __construct(private BankAccountRepository $repository) {}
 
+    /**
+     * @param GetAccountBalanceQuery $query
+     */
     public function handle(Query $query): Maybe
     {
-        /** @var GetAccountBalanceQuery $query */
         $account = $this->repository->findById(BankAccountId::fromString($query->accountId));
         if ($account === null) {
             return Maybe::nothing();
@@ -256,7 +274,7 @@ final readonly class GetAccountBalanceQueryHandler implements QueryHandler
 
 ## 7. Wiring the Bus with CommandBusBuilder
 
-Use `CommandBusBuilder` to compose a `CommandBus` pipeline without any DI container (no PSR-11). Decorators are applied outermost-first: validation runs before the transaction, which runs before event coordination.
+Use `CommandBusBuilder` to compose a `CommandBus` pipeline without any DI container (no PSR-11). The first step declared is the outermost decorator: the transaction wraps event coordination, so domain event handlers run before the commit. Commands validate themselves when constructed, before they reach the bus.
 
 ```php
 use SeedWork\Infrastructure\CommandBusBuilder;
@@ -288,7 +306,7 @@ The full stack (outermost → innermost):
 TransactionalCommandBus → DomainEventCoordinatorCommandBus → RegistryCommandBus
 ```
 
-> **Note:** `withTransaction()` requires a `UnitOfWork` implementation (e.g. a Doctrine wrapper). Omit it when there is no database transaction boundary (e.g. in tests).
+> **Note:** `withTransaction()` requires a `UnitOfWork` implementation (e.g. one over a Doctrine DBAL connection's `beginTransaction()` / `commit()` / `rollBack()`). Omit it when there is no database transaction boundary (e.g. in tests). Don't omit `withDomainEventCoordination()`: without it nothing dispatches the buffered events and the handlers never run.
 
 ---
 
@@ -328,7 +346,7 @@ $domainEventBus->subscribe(
 $publishingRepository = new PublishingBankAccountRepository($repository, $domainEventBus);
 ```
 
-`DeferredDomainEventBus` buffers events keyed by `event.id` (idempotent). The `DomainEventCoordinatorCommandBus` calls `dispatch()` on success or `discard()` on failure/exception.
+`DeferredDomainEventBus` buffers events keyed by `event.id` (idempotent). The `DomainEventCoordinatorCommandBus` calls `dispatch()` on success or `discard()` on failure/exception. The buffer is state of the bus instance: build the bus (and everything that holds it) once per request, never as a singleton shared by a long-running worker.
 
 ---
 
@@ -351,13 +369,15 @@ $domainEventBus->subscribe(AccountOpened::class, new AccountOpenedDomainEventHan
 $publishingRepo = new PublishingBankAccountRepository($repository, $domainEventBus);
 
 $registry = new RegistryCommandBus();
+$registry->register(OpenAccountCommand::class, new OpenAccountCommandHandler($publishingRepo));
 $registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepo));
 
 $commandBus = (new CommandBusBuilder($registry))
     ->withDomainEventCoordination($domainEventBus)
     ->build();
 
-$result = $commandBus->dispatch(new DepositMoneyCommand($accountId, 100, 'USD'));
+$result = $commandBus->dispatch(new OpenAccountCommand('USD'));
+// AccountOpenedDomainEventHandler ran; $integrationPub->published() holds its integration event.
 ```
 
-See the full [BankAccount example](examples/BankAccount/) for a complete working implementation including queries, transfers, and a composition root.
+See the full [BankAccount example](examples/BankAccount/) for a complete working implementation including queries, transfers, a unit of work, an integration event, a background task and a composition root (`CompositionRoot.php`).

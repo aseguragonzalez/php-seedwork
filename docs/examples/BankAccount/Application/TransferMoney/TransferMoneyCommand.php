@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Application\TransferMoney;
 
+use Examples\BankAccount\Domain\ValueObjects\Currency;
 use SeedWork\Application\Command;
 use SeedWork\Application\ValidationErrorDetail;
 use SeedWork\Application\ValidationErrors;
@@ -33,6 +34,8 @@ final readonly class TransferMoneyCommand extends Command
         }
         if (empty($this->currency)) {
             $errors[] = new ValidationErrorDetail('currency_required', 'Currency is required.');
+        } elseif (null === Currency::tryFrom($this->currency)) {
+            $errors[] = new ValidationErrorDetail('currency_not_supported', 'Currency is not supported.');
         }
         if (count($errors) > 0) {
             throw new ValidationErrors($errors);

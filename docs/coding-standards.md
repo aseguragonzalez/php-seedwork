@@ -13,6 +13,7 @@
 - Follow PSR-12 for formatting and file structure.
 - Use `readonly` classes and constructor property promotion for immutable types (Value Objects, Commands, Queries, Events).
 - Use PHP enums (`enum Foo: string`) instead of constants or string literals for fixed sets of values.
+- The seedwork base classes are `readonly`, so their subclasses must be declared `readonly` too.
 - Use `@template` PHPStan annotations for compile-time generics (PHP has no runtime generics).
 - Use named arguments when calling constructors with many parameters.
 - No `public` mutable properties — use `readonly` or accessor methods.
@@ -26,7 +27,7 @@ namespace MyService\Domain;
 
 use SeedWork\Domain\ValueObject;
 
-readonly class Email extends ValueObject
+final readonly class Email extends ValueObject
 {
     public function __construct(
         public readonly string $value,
@@ -37,7 +38,7 @@ readonly class Email extends ValueObject
     protected function validate(): void
     {
         if (! filter_var($this->value, FILTER_VALIDATE_EMAIL)) {
-            throw new InvalidEmail($this->value);
+            throw new InvalidEmailException($this->value);
         }
     }
 
@@ -78,7 +79,7 @@ readonly class Email extends ValueObject
 
 ### Entity and AggregateRoot
 
-`Entity` is the base for any domain object with a durable identity. `AggregateRoot` extends `Entity` and acts as the consistency boundary of the aggregate cluster — all external writes must go through it.
+`Entity` is the base for any domain object with a durable identity. `AggregateRoot` is a separate base (it does not extend `Entity`) with the same identity-based equality; it acts as the consistency boundary of the aggregate cluster — all external writes must go through it, and it records the domain events.
 
 ```php
 <?php
@@ -89,12 +90,15 @@ namespace MyService\Domain;
 
 use SeedWork\Domain\AggregateRoot;
 
-abstract readonly class Account extends AggregateRoot
+/**
+ * @extends AggregateRoot<AccountId>
+ */
+final readonly class Account extends AggregateRoot
 {
     /**
      * @param array<\SeedWork\Domain\DomainEvent> $domainEvents
      */
-    protected function __construct(
+    private function __construct(
         AccountId $id,
         public readonly string $ownerId,
         public readonly Money $balance,
@@ -105,9 +109,9 @@ abstract readonly class Account extends AggregateRoot
 
     protected function validate(): void {}
 
-    public static function open(AccountId $id, string $ownerId, Money $initialDeposit): static
+    public static function open(AccountId $id, string $ownerId, Money $initialDeposit): self
     {
-        return new static(
+        return new self(
             id: $id,
             ownerId: $ownerId,
             balance: $initialDeposit,
@@ -119,13 +123,18 @@ abstract readonly class Account extends AggregateRoot
         );
     }
 
-    public function deposit(Money $amount): static
+    public static function build(AccountId $id, string $ownerId, Money $balance): self
+    {
+        return new self(id: $id, ownerId: $ownerId, balance: $balance);
+    }
+
+    public function deposit(Money $amount): self
     {
         if ($amount->amount <= 0) {
-            throw new InvalidDepositAmount((string) $this->id);
+            throw new InvalidDepositAmountException((string) $this->id);
         }
 
-        return new static(
+        return new self(
             id: $this->id,
             ownerId: $this->ownerId,
             balance: $this->balance->add($amount),
@@ -142,8 +151,9 @@ abstract readonly class Account extends AggregateRoot
 - Identity is established at construction; never reassigned.
 - Behaviour methods return new instances — the PHP `readonly` class guarantees no mutation.
 - Domain logic (invariants, rules) lives in the entity, not in handlers.
-- Use `static` factory methods (`open`, `reconstitute`) — never expose the constructor directly to application code.
-- `reconstitute` creates an entity from persisted state without emitting domain events.
+- Use `static` factory methods (`open`, `build`) — never expose the constructor directly to application code.
+- `build` creates the aggregate from persisted state without domain events. Repositories store and load that form: an aggregate saved with its events would publish them again on the next command.
+- The base constructor calls `validate()`, so the subclass's fields must be assigned (promoted) before `parent::__construct()`.
 
 **Do**
 - Throw a `\DomainException` subclass when an invariant is violated.
@@ -168,7 +178,7 @@ namespace MyService\Domain;
 
 use SeedWork\Domain\ValueObject;
 
-readonly class Money extends ValueObject
+final readonly class Money extends ValueObject
 {
     public function __construct(
         public readonly int $amount,
@@ -180,17 +190,17 @@ readonly class Money extends ValueObject
     protected function validate(): void
     {
         if ($this->amount < 0) {
-            throw new NegativeAmount($this->amount);
+            throw new NegativeAmountException($this->amount);
         }
         if (empty($this->currency)) {
-            throw new EmptyCurrency();
+            throw new EmptyCurrencyException();
         }
     }
 
     public function add(Money $other): self
     {
         if ($this->currency !== $other->currency) {
-            throw new CurrencyMismatch($this->currency, $other->currency);
+            throw new CurrencyMismatchException($this->currency, $other->currency);
         }
         return new self($this->amount + $other->amount, $this->currency);
     }
@@ -347,16 +357,14 @@ final class InsufficientFundsException extends \DomainException
 **Key points**
 - Extend PHP's stdlib `\DomainException` — the seedwork does not provide a custom base class.
 - `\DomainException` subclasses are the only correct way to signal business rule violations.
-- The **class name is the machine-readable code**: `InsufficientFundsException` becomes `insufficient_funds_exception` automatically — no need to declare a code manually.
-- The **constructor message is the human-readable description**: include the relevant context (IDs, amounts) so logs and API responses are self-explanatory without having to look up the code.
 - The class name **is** the published error code: `RegistryCommandBus` converts the short class name from
-  PascalCase to snake_case to build the `ResultError` code. `InsufficientFunds` emits `insufficient_funds`;
-  adding an `Exception` suffix emits `insufficient_funds_exception`. Renaming the class is therefore a
-  breaking change for API consumers, not a refactor. This package's examples use the `Exception` suffix — align
-  with that convention.
+  PascalCase to snake_case to build the `ResultError` code — `InsufficientFundsException` emits
+  `insufficient_funds_exception`. Renaming the class is therefore a breaking change for API consumers, not a
+  refactor. This package's examples use the `Exception` suffix.
+- The **constructor message is the human-readable description**: include the relevant context (IDs, amounts) so logs and API responses are self-explanatory without having to look up the code.
 - Caught by `RegistryCommandBus` and converted to `Result::failed(...)` automatically — handlers never catch them.
 - Infrastructure exceptions (`\PDOException`, etc.) propagate as-is — do not wrap in `\DomainException`.
-- Define one subclass per distinct business rule violation — keep them in the domain layer of your service.
+- Define one subclass per distinct business rule violation, one class per file (shown together above for brevity) — keep them in the domain layer of your service. A shared generic exception gives every rule the same code.
 
 ---
 
@@ -485,7 +493,7 @@ final readonly class OpenAccountCommandHandler implements OpenAccount
 
 ### Query and QueryHandler
 
-A `Query` expresses an intent to read data — validated on construction, always read-only. A `QueryHandler` returns a `Maybe` wrapping the result; it never loads full aggregates nor triggers side effects.
+A `Query` expresses an intent to read data — validated on construction, always read-only. A `QueryHandler` returns a `Maybe` wrapping the result and triggers no side effects.
 
 ```php
 <?php
@@ -585,6 +593,8 @@ final readonly class GetBalanceQueryHandler implements GetBalance
   is acceptable to depend on the domain repository directly and project inside the handler — see
   `GetBankAccountStatusQueryHandler` in the example. Don't introduce a read port purely on principle.
 - Return `Maybe::nothing()` for both not-found and unauthorized — do not leak resource existence.
+- The query bus maps no exception to a result: a `\DomainException` thrown in the handler (e.g. by an id value
+  object) reaches the caller. Reject malformed input in the query's `validate()` instead.
 - Validation error codes (like `account_id_required` above) reach API clients as part of the failure result —
   name the rule that was violated, not the field, and use snake_case.
 
@@ -610,7 +620,7 @@ use SeedWork\Application\IntegrationEvent;
 
 final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 {
-    public const string TYPE = 'account.opened';
+    public const string TYPE = 'accounts.account_opened';
     public const string VERSION = '1';
 
     public function __construct(
@@ -619,6 +629,7 @@ final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
         public readonly string $currency,
         string $aggregateId,
         string $correlationId,
+        \DateTimeImmutable $occurredAt,
         ?string $causationId = null,
     ) {
         parent::__construct(
@@ -631,6 +642,7 @@ final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
                 'currency' => $currency,
             ],
             correlationId: $correlationId,
+            occurredAt: $occurredAt,
             causationId: $causationId,
             metadata: null,
         );
@@ -649,11 +661,15 @@ declare(strict_types=1);
 
 namespace MyService\Application;
 
+use SeedWork\Application\IntegrationEvent;
 use SeedWork\Application\IntegrationEventHandler;
 
-final class AccountOpenedIntegrationEventHandler implements IntegrationEventHandler
+final readonly class AccountOpenedIntegrationEventHandler implements IntegrationEventHandler
 {
-    public function handle(AccountOpenedIntegrationEvent $event): void
+    /**
+     * @param AccountOpenedIntegrationEvent $event
+     */
+    public function handle(IntegrationEvent $event): void
     {
         // React to an integration event from another bounded context
     }
@@ -661,7 +677,8 @@ final class AccountOpenedIntegrationEventHandler implements IntegrationEventHand
 ```
 
 **Key points**
-- `type` and `version` are constants on the concrete class, passed to `parent::__construct`.
+- `type` and `version` are constants on the concrete class, passed to `parent::__construct`. Namespace `type` by bounded context (`accounts.account_opened`).
+- Pass the domain event's `occurredAt` to `parent::__construct` so the integration event keeps the time of the fact; extra context goes in `metadata`.
 - `aggregateId` identifies the source aggregate — pass it from the domain event.
 - `correlationId` is mandatory on every integration event — propagate it from the execution context.
 - `causationId` is the ID of the domain event that triggered this integration event.
@@ -690,7 +707,7 @@ use SeedWork\Application\BackgroundTask;
 
 final readonly class SendWelcomeEmailTask extends BackgroundTask
 {
-    public const string TYPE = 'send_welcome_email';
+    public const string TYPE = 'accounts.send-welcome-email';
 
     public function __construct(
         public readonly string $accountId,
@@ -701,7 +718,7 @@ final readonly class SendWelcomeEmailTask extends BackgroundTask
         ?array $metadata = null,
     ) {
         parent::__construct(
-            id: $id ?: \Ramsey\Uuid\Uuid::uuid4()->toString(),
+            id: $id ?: 'task-' . bin2hex(random_bytes(16)),
             type: self::TYPE,
             payload: ['accountId' => $accountId, 'email' => $email],
             correlationId: $correlationId,
@@ -719,11 +736,15 @@ declare(strict_types=1);
 
 namespace MyService\Application;
 
+use SeedWork\Application\BackgroundTask;
 use SeedWork\Application\TaskHandler;
 
-final class SendWelcomeEmailTaskHandler implements TaskHandler
+final readonly class SendWelcomeEmailTaskHandler implements TaskHandler
 {
-    public function handle(SendWelcomeEmailTask $task): void
+    /**
+     * @param SendWelcomeEmailTask $task
+     */
+    public function handle(BackgroundTask $task): void
     {
         // Send welcome email to $task->email
         // Must be idempotent — may be called more than once for the same task ID
@@ -737,16 +758,18 @@ Scheduled from a `DomainEventHandler`:
 $this->taskScheduler->schedule(new SendWelcomeEmailTask(
     accountId: $event->aggregateId,
     email: $event->ownerEmail,
-    correlationId: $this->requestContext->correlationId(),
+    correlationId: $this->requestContext->correlationId,
     causationId: $event->id,
 ));
 ```
 
 **Key points**
-- `TYPE` is a static string constant — used by the worker to route the task to the correct `TaskHandler`.
+- Name the class imperative + `Task`; `TYPE` is a string constant namespaced by bounded context (`accounts.send-welcome-email`), used by the worker to route the task to the correct `TaskHandler`.
+- `BackgroundTask` generates no id: pass one.
 - Schedule from a `DomainEventHandler` via `$taskScheduler->schedule($task)` — never from the aggregate.
 - `TaskHandler` implementations must be **idempotent** by task ID — at-least-once execution is the delivery guarantee.
 - `correlationId` is mandatory — read it from the execution context (`RequestContext`), not from the domain event.
+- Handler parameters keep the base type (`BackgroundTask`, `IntegrationEvent`, `DomainEvent`); PHP forbids narrowing them, so narrow with `@param`.
 - Set `causationId` to the domain event ID that triggered the task.
 
 **Don't**
@@ -759,42 +782,32 @@ $this->taskScheduler->schedule(new SendWelcomeEmailTask(
 
 `correlationId` is a cross-cutting tracing concern. It is set at the entry point and read by any component that needs it — without threading it through function signatures. The `Command` and `DomainEvent` do **not** carry `correlationId`.
 
-In traditional synchronous PHP (one process per request), a request-scoped service is the idiomatic mechanism:
+Hold it in a request-scoped object defined in your application layer (domain event handlers depend on it, and the application layer must not import infrastructure):
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace MyService\Infrastructure;
+namespace MyService\Application;
 
-final class RequestContext
+final readonly class RequestContext
 {
-    private string $correlationId = '';
-
-    public function initialize(string $correlationId): void
-    {
-        $this->correlationId = $correlationId;
-    }
-
-    public function correlationId(): string
-    {
-        return $this->correlationId;
-    }
+    public function __construct(public string $correlationId) {}
 }
 ```
 
-At the entry point (controller, subscriber):
+The entry point creates it, once per request, before building the handlers that use it:
 
 ```php
-// Read from HTTP header or generate a new one
-$correlationId = $request->headers->get('X-Correlation-ID') ?? (string) Uuid::uuid4();
-$requestContext->initialize($correlationId);
+// Read from the incoming header or generate a new one
+$correlationId = $request->headers->get('X-Correlation-ID') ?? bin2hex(random_bytes(16));
+$requestContext = new RequestContext($correlationId);
 ```
 
-Inject `RequestContext` into any `DomainEventHandler` or infrastructure component that needs to propagate `correlationId`. The seedwork does not provide this abstraction — define it in your service.
+Inject `RequestContext` into any `DomainEventHandler` that builds integration events or tasks. The seedwork does not provide this abstraction — define it in your service. The example's `Application/RequestContext.php` and `CompositionRoot.php` show it wired.
 
-> In async PHP (Swoole, FrankenPHP workers), use fiber-local storage or an equivalent mechanism to avoid cross-request leakage.
+> In long-running PHP (Swoole, RoadRunner, FrankenPHP workers), don't keep it in a container singleton: build it per request, or use fiber/coroutine-local storage, to avoid cross-request leakage.
 
 ---
 
@@ -809,20 +822,24 @@ declare(strict_types=1);
 
 namespace MyService\Application;
 
+use MyService\Domain\AccountOpened;
 use SeedWork\Application\DomainEventHandler;
 use SeedWork\Application\IntegrationEventPublisher;
 use SeedWork\Application\TaskScheduler;
-use MyService\Infrastructure\RequestContext;
+use SeedWork\Domain\DomainEvent;
 
-final class AccountOpenedDomainEventHandler implements DomainEventHandler
+final readonly class AccountOpenedDomainEventHandler implements DomainEventHandler
 {
     public function __construct(
-        private readonly IntegrationEventPublisher $integrationEventPublisher,
-        private readonly TaskScheduler $taskScheduler,
-        private readonly RequestContext $requestContext,
+        private IntegrationEventPublisher $integrationEventPublisher,
+        private TaskScheduler $taskScheduler,
+        private RequestContext $requestContext,
     ) {}
 
-    public function handle(AccountOpened $event): void
+    /**
+     * @param AccountOpened $event
+     */
+    public function handle(DomainEvent $event): void
     {
         $this->integrationEventPublisher->publish(
             new AccountOpenedIntegrationEvent(
@@ -830,7 +847,8 @@ final class AccountOpenedDomainEventHandler implements DomainEventHandler
                 balance: $event->initialBalance->amount,
                 currency: $event->initialBalance->currency,
                 aggregateId: $event->aggregateId,
-                correlationId: $this->requestContext->correlationId(),
+                correlationId: $this->requestContext->correlationId,
+                occurredAt: $event->occurredAt,
                 causationId: $event->id,
             ),
         );
@@ -839,7 +857,7 @@ final class AccountOpenedDomainEventHandler implements DomainEventHandler
             new SendWelcomeEmailTask(
                 accountId: $event->aggregateId,
                 email: $event->ownerEmail,
-                correlationId: $this->requestContext->correlationId(),
+                correlationId: $this->requestContext->correlationId,
                 causationId: $event->id,
             ),
         );
@@ -854,7 +872,8 @@ final class AccountOpenedDomainEventHandler implements DomainEventHandler
 - Read `correlationId` from `RequestContext` — `DomainEvent` does not carry it.
 - Set `causationId` to the domain event's `id`.
 - Use `$event->aggregateId` (available on the `DomainEvent` base) — no need to duplicate it as a field on the event.
-- This is structurally enforced when the bus is `DeferredDomainEventBus`: if a handler dispatches another command that reaches the same bus instance while the outer `dispatch()` is still running, the bus raises `\LogicException` rather than silently corrupting the pending buffer. Route side effects through `IntegrationEventPublisher`/`TaskScheduler`, not back through the command bus.
+- This is structurally enforced when the bus is `DeferredDomainEventBus`: while its `dispatch()` runs, any `publish()` on it raises `\LogicException` — a handler that saves an aggregate through a `DomainEventPublishingRepository` over the same bus, or that dispatches another command reaching it. Route side effects through `IntegrationEventPublisher`/`TaskScheduler`, not back through the repository decorator or the command bus.
+- A `\DomainException` thrown by a domain event handler is not turned into a `Result`: the coordinator runs outside `RegistryCommandBus`, so it propagates (and the transaction rolls back).
 
 ---
 
@@ -895,7 +914,7 @@ $data = $maybe->value();
 
 ### DomainEventBus Wiring
 
-The `DeferredDomainEventBus` is the standard implementation of `DomainEventBus`. Instantiate it once, wire subscriptions, then pass it to `DomainEventPublishingRepository` and `CommandBusBuilder`.
+The `DeferredDomainEventBus` is the standard implementation of `DomainEventBus`. Instantiate it once per request, wire subscriptions, then pass it to `DomainEventPublishingRepository` and `CommandBusBuilder`.
 
 ```php
 <?php
@@ -923,8 +942,8 @@ $domainEventBus->subscribe(
 // 3. Wrap the domain repository with the publishing decorator.
 //    Extend DomainEventPublishingRepository and implement your domain repository
 //    interface so command handlers are typed against the domain port, not the decorator.
-$publishingRepository = new ConcretePostgresAccountRepository(
-    $pdo,
+$publishingRepository = new PublishingAccountRepository(
+    new PostgresAccountRepository($connection),
     $domainEventBus,   // satisfies DomainEventBusPublisher
 );
 ```
@@ -940,7 +959,7 @@ $publishingRepository = new ConcretePostgresAccountRepository(
 
 **Key points**
 - `DeferredDomainEventBus` buffers events by ID (idempotent) and dispatches them after the handler completes but before commit.
-- Subscribe with the fully-qualified class name of the domain event (`AccountOpened::class`).
+- Subscribe with the fully-qualified class name of the domain event (`AccountOpened::class`). Routing is by exact class: a handler subscribed to a parent class receives nothing.
 - Pass the bus as `DomainEventBusPublisher` to the repository constructor — the handler never sees it.
 - Pass the bus as `DomainEventBus` to `CommandBusBuilder::withDomainEventCoordination()`.
 - `DomainEventPublishingRepository` is an **abstract decorator** — extend it in your typed infrastructure class and call `parent::__construct($repository, $eventBus)`. It cannot be instantiated directly; extending it preserves the typed domain repository interface for command handlers.
@@ -966,8 +985,8 @@ use SeedWork\Infrastructure\RegistryCommandBus;
 
 // 1. Build the registry and register handlers
 $registry = new RegistryCommandBus();
-$registry->register(OpenAccountCommand::class, new OpenAccountHandler($publishingRepository));
-$registry->register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));
+$registry->register(OpenAccountCommand::class, new OpenAccountCommandHandler($publishingRepository));
+$registry->register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));
 
 // 2. Compose the bus pipeline
 $commandBus = (new CommandBusBuilder($registry))
@@ -980,7 +999,7 @@ $commandBus = (new CommandBusBuilder($registry))
 - Always use `CommandBusBuilder` — never instantiate bus decorators manually.
 - No PSR-11 container. Handlers are registered by command class name with concrete instances via `RegistryCommandBus::register()`.
 - `withTransaction($unitOfWork)` must come before `withDomainEventCoordination()` — events are dispatched inside the transaction.
-- `withDomainEventCoordination($domainEventBus)` calls `dispatch()` on success and `discard()` on failure.
+- `withDomainEventCoordination($domainEventBus)` calls `dispatch()` on success and `discard()` on failure. Without it nothing dispatches the buffer: handlers never run.
 - `withTransaction($unitOfWork)` commits only on `Result::ok()`. A `Result::failed()` (a `\DomainException` thrown by the handler) or any exception rolls the transaction back, so a rejected command never leaves partial writes.
 - Command validation happens automatically in the `Command` constructor — no additional validation layer is needed.
 
@@ -999,7 +1018,7 @@ use SeedWork\Infrastructure\QueryBusBuilder;
 use SeedWork\Infrastructure\RegistryQueryBus;
 
 $registry = new RegistryQueryBus();
-$registry->register(GetBalanceQuery::class, new GetBalanceHandler($readRepository));
+$registry->register(GetBalanceQuery::class, new GetBalanceQueryHandler($readRepository));
 
 $queryBus = (new QueryBusBuilder($registry))->build();
 ```
@@ -1038,6 +1057,7 @@ final class InMemoryAccountRepository extends InMemoryRepository implements Acco
 - Located at `SeedWork\Testing\InMemoryRepository` — not in Infrastructure.
 - Implements `InMemoryRepositorySpy`: exposes `all()` and `reset()` for test assertions.
 - Do not override `findById()` or `deleteById()` with narrower parameter types — the base signatures use `mixed $id`. Rely on the `@extends` PHPStan annotation for compile-time type checking.
+- It stores the aggregate as saved, events included. Behind a `DomainEventPublishingRepository`, the next command that loads it publishes those events again — override `save()` to store the `build()` form, or write your own in-memory repository as the example does.
 
 ### DeferredDomainEventBusSpy (Testing)
 
@@ -1101,15 +1121,9 @@ interface AccountRepository extends Repository {}
 
 ```php
 /**
- * @template TId
- * @template TAgg of AggregateRoot<TId>
- * @implements InMemoryRepositorySpy<TId, TAgg>
+ * @extends InMemoryRepository<AccountId, Account>
  */
-final class InMemoryAccountRepository extends InMemoryRepository implements AccountRepository
-{
-    /** @var array<string, TAgg> */
-    // inherited store from InMemoryRepository
-}
+final class InMemoryAccountRepository extends InMemoryRepository implements AccountRepository {}
 ```
 
 **Key points**

@@ -49,4 +49,11 @@ final class OpenAccountHandlerTest extends TestCase
 
         new OpenAccountCommand('');
     }
+
+    public function testUnsupportedCurrencyFailsValidationOnInstantiation(): void
+    {
+        $this->expectException(ValidationErrors::class);
+
+        new OpenAccountCommand('XXX');
+    }
 }

@@ -9,7 +9,7 @@ use Examples\BankAccount\Domain\Events\MoneyDeposited;
 use Examples\BankAccount\Domain\Events\MoneyTransferredIn;
 use Examples\BankAccount\Domain\Events\MoneyTransferredOut;
 use Examples\BankAccount\Domain\Events\MoneyWithdrawn;
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\CurrencyMismatchException;
 use Examples\BankAccount\Domain\Exceptions\InsufficientFundsException;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Money;
@@ -157,13 +157,7 @@ final readonly class BankAccount extends AggregateRoot
     private function assertSameCurrency(Money $amount): void
     {
         if ($this->balance->currency !== $amount->currency) {
-            throw new BankAccountException(
-                sprintf(
-                    'Currency mismatch: account uses %s, operation uses %s',
-                    $this->balance->currency->value,
-                    $amount->currency->value
-                )
-            );
+            throw new CurrencyMismatchException($this->balance->currency, $amount->currency);
         }
     }
 }
