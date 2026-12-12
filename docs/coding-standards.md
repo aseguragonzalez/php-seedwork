@@ -620,7 +620,7 @@ use SeedWork\Application\IntegrationEvent;
 
 final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 {
-    public const string TYPE = 'accounts.account-opened';
+    public const string TYPE = 'accounts.account_opened';
     public const string VERSION = '1';
 
     public function __construct(
@@ -677,7 +677,7 @@ final readonly class AccountOpenedIntegrationEventHandler implements Integration
 ```
 
 **Key points**
-- `type` and `version` are constants on the concrete class, passed to `parent::__construct`. Namespace `type` by bounded context in kebab-case (`accounts.account-opened`).
+- `type` and `version` are constants on the concrete class, passed to `parent::__construct`. Namespace `type` by bounded context (`accounts.account_opened`).
 - Pass the domain event's `occurredAt` to `parent::__construct` so the integration event keeps the time of the fact; extra context goes in `metadata`.
 - `aggregateId` identifies the source aggregate — pass it from the domain event.
 - `correlationId` is mandatory on every integration event — propagate it from the execution context.
@@ -1100,7 +1100,7 @@ $domainEventBus->reset();
 | Domain Events | Past tense, `PascalCase` | `AccountOpened`, `MoneyDeposited` |
 | Integration Events | Past tense + suffix | `AccountOpenedIntegrationEvent` |
 | Background Tasks | Imperative + suffix | `SendWelcomeEmailTask` |
-| Integration event and task `TYPE` | kebab-case, namespaced by bounded context | `accounts.account-opened`, `accounts.send-welcome-email` |
+| Background task `TYPE` | kebab-case, namespaced by bounded context | `accounts.send-welcome-email` |
 | Repositories | `{Aggregate}Repository` | `AccountRepository` |
 | Read Repositories | `{Aggregate}ReadRepository` | `AccountReadRepository` |
 | InMemory test doubles | `InMemory{Aggregate}Repository` | `InMemoryAccountRepository` |
