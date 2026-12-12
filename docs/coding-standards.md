@@ -650,7 +650,7 @@ final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 }
 ```
 
-Published from a `DomainEventHandler` (see below), not from the aggregate and not from the command handler.
+Published from the `DomainEventHandler` that reacts to the aggregate's domain event (see below). When the command changes no aggregate (a stateless request, an erasure where the aggregate is deleted, a fan-out), the command handler publishes it directly. Never from the aggregate.
 
 **`IntegrationEventHandler`** is used on the consumer side (Subscriber entry point):
 
@@ -683,7 +683,7 @@ final readonly class AccountOpenedIntegrationEventHandler implements Integration
 - `correlationId` is mandatory on every integration event — propagate it from the execution context.
 - `causationId` is the ID of the domain event that triggered this integration event.
 - Version from day one: `'1'` is a version. Schema evolution adds optional fields; never rename or remove existing ones.
-- Publish via `IntegrationEventPublisher` from a `DomainEventHandler` — never from the aggregate, never from the command handler.
+- Publish via `IntegrationEventPublisher`, inside the command's transaction: from the `DomainEventHandler` by default, from the command handler when the command changes no aggregate. Never from the aggregate. Nothing is promoted automatically — a domain event leaves the module only through this explicit translation.
 
 **Don't**
 - Publish integration events directly to the broker from a handler — always go through `IntegrationEventPublisher`.
@@ -752,7 +752,7 @@ final readonly class SendWelcomeEmailTaskHandler implements TaskHandler
 }
 ```
 
-Scheduled from a `DomainEventHandler`:
+Scheduled from the `DomainEventHandler` that reacts to the change (or from the command handler when the command changes no aggregate):
 
 ```php
 $this->taskScheduler->schedule(new SendWelcomeEmailTask(
@@ -766,7 +766,8 @@ $this->taskScheduler->schedule(new SendWelcomeEmailTask(
 **Key points**
 - Name the class imperative + `Task`; `TYPE` is a string constant in kebab-case, namespaced by bounded context (`accounts.send-welcome-email`), used by the worker to route the task to the correct `TaskHandler`.
 - `BackgroundTask` generates no id: pass one.
-- Schedule from a `DomainEventHandler` via `$taskScheduler->schedule($task)` — never from the aggregate.
+- Schedule via `$taskScheduler->schedule($task)` from the `DomainEventHandler` by default, from the command handler when the command changes no aggregate — never from the aggregate.
+- Side effects outside the database (email, external APIs) always go through a task, so they happen only after the commit.
 - `TaskHandler` implementations must be **idempotent** by task ID — at-least-once execution is the delivery guarantee.
 - `correlationId` is mandatory — read it from the execution context (`RequestContext`), not from the domain event.
 - Handler parameters keep the base type (`BackgroundTask`, `IntegrationEvent`, `DomainEvent`); PHP forbids narrowing them, so narrow with `@param`.
@@ -813,7 +814,7 @@ Inject `RequestContext` into any `DomainEventHandler` that builds integration ev
 
 ### DomainEventHandler (wiring Integration Events and Tasks)
 
-A `DomainEventHandler` reacts to a domain event inside the same transaction. It is the only place where integration events are published and background tasks are scheduled — never from the aggregate or the command handler.
+A `DomainEventHandler` reacts to a domain event inside the same transaction. It is where integration events are published and background tasks are scheduled when the command changed an aggregate (when it changed none, the command handler does it directly). It may also load and change another aggregate of the same module; to reach another module it publishes an integration event and never changes that module's aggregates.
 
 ```php
 <?php
@@ -872,7 +873,7 @@ final readonly class AccountOpenedDomainEventHandler implements DomainEventHandl
 - Read `correlationId` from `RequestContext` — `DomainEvent` does not carry it.
 - Set `causationId` to the domain event's `id`.
 - Use `$event->aggregateId` (available on the `DomainEvent` base) — no need to duplicate it as a field on the event.
-- This is structurally enforced when the bus is `DeferredDomainEventBus`: while its `dispatch()` runs, any `publish()` on it raises `\LogicException` — a handler that saves an aggregate through a `DomainEventPublishingRepository` over the same bus, or that dispatches another command reaching it. Route side effects through `IntegrationEventPublisher`/`TaskScheduler`, not back through the repository decorator or the command bus.
+- When it changes another aggregate of the module, save it through the undecorated repository. `DeferredDomainEventBus` doesn't run further dispatch rounds: while its `dispatch()` runs, any `publish()` on it raises `\LogicException` — a save through a `DomainEventPublishingRepository` over the same bus, or another command reaching it. If the second aggregate's events need handlers, schedule a task for that change instead.
 - A `\DomainException` thrown by a domain event handler is not turned into a `Result`: the coordinator runs outside `RegistryCommandBus`, so it propagates (and the transaction rolls back).
 
 ---

@@ -256,7 +256,10 @@ Two outbound ports at the application layer manage **eventual side effects**:
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).
 
 **Do**
-- Call `IntegrationEventPublisher.publish` and `TaskScheduler.schedule` only from domain event handlers — never from command handlers, never from the domain layer. The command handler's aggregate records a domain event; its handler publishes or schedules, inside the same transaction.
+- Integration events and background tasks are always written to the outbox inside the command's transaction. Nothing is promoted automatically: a domain event crosses the module only when a handler explicitly translates it into an integration event. Side effects outside the database (email, external APIs) always go through a background task, so they happen only after the commit.
+- Default: when the command changes an aggregate, the domain event handler that reacts to that aggregate's domain event publishes the integration event or schedules the task.
+- When the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks), the command handler publishes or schedules directly.
+- Never call them from the domain layer.
 
 **Don't**
 - Assume synchronous delivery.
@@ -408,7 +411,8 @@ A domain event is an **in-process fact within the same bounded context**.
 
 **Do**
 - Use domain events for intra-bounded-context reactions: updating a read model, enforcing a cross-aggregate invariant reactively, triggering a follow-up operation within the same service.
-- A handler that changes another aggregate must not save it through a `DomainEventPublishingRepository` over the same `DeferredDomainEventBus`: publishing during `dispatch()` throws `\LogicException`. Schedule a background task for the follow-up instead, or save through the undecorated repository (that aggregate's events are then not published).
+- A domain event handler may load and change another aggregate of the same module, in the same transaction. To reach another module, publish an integration event; never change another module's aggregate.
+- With this package's `DeferredDomainEventBus`, save that aggregate through the undecorated repository: `publish()` during `dispatch()` throws `\LogicException`, so the bus doesn't dispatch the events that aggregate raises in a further round. If those events must have handlers, raise the follow-up as a background task instead.
 
 **Don't**
 - Use domain events to notify other services or bounded contexts.
@@ -434,7 +438,7 @@ An integration event is a **public notification that something relevant happened
 - Consumers must be idempotent — at-least-once delivery is the default guarantee of any message broker.
 
 **Do**
-- Publish integration events from domain event handlers (reacting to a domain fact).
+- Publish integration events from the domain event handler that reacts to the domain fact; from the command handler only when the command changes no aggregate (see 3.4).
 - Version integration events from day one. Even `v1` is a version.
 - Read `correlationId` from `RequestContext` (set at the entry point) and set `causationId` to the triggering domain event's `id` — neither `Command` nor `DomainEvent` carry these fields.
 
@@ -463,7 +467,8 @@ A background task is **deferred work within the same service**.
 - Handlers must be idempotent — the worker may deliver the task more than once.
 
 **Do**
-- Include `correlationId` (read from `RequestContext`) and `causationId` (the triggering domain event's `id`) in every task.
+- Schedule from the domain event handler that reacts to the change; from the command handler only when the command changes no aggregate (see 3.4).
+- Include `correlationId` (read from `RequestContext`) and `causationId` (the triggering domain event's `id`, when there is one) in every task.
 - Design `TaskHandler` implementations to be idempotent by task ID.
 
 **Don't**
@@ -480,11 +485,14 @@ Did something meaningful happen in the domain?
     │
     ├── Does another bounded context need to know?
     │   └── YES → Also publish an Integration Event
-    │              (from a DomainEventHandler)
+    │              (from the DomainEventHandler that reacts to it)
     │
     └── Does work need to happen asynchronously within this service?
         └── YES → Schedule a Background Task
-                   (from a DomainEventHandler)
+                   (from the DomainEventHandler that reacts to it)
+
+Nothing changed in an aggregate (stateless request, erasure, fan-out)?
+└── The command handler publishes the Integration Event or schedules the Task directly
 ```
 
 **Concrete examples**
