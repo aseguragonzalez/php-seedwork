@@ -233,7 +233,7 @@ The Unit of Work defines the **transaction boundary** for a command execution.
 
 **Don't**
 - Open a transaction manually in a handler.
-- Span a transaction across multiple aggregate roots or multiple commands.
+- Span a transaction across multiple commands. (Several aggregates of the same module may change in one command's transaction — e.g. through a domain event handler, see 4.1.)
 
 ---
 
