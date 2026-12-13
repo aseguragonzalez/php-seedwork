@@ -1451,7 +1451,8 @@ tested by CI. Please open an issue so the discrepancy gets fixed.</p>
 - Embed aggregate instances or value object hierarchies in event payloads.
 - Use domain events to communicate to other services — use Integration Events for that.
 - Add <code>type</code>, <code>version</code>, or <code>correlationId</code> to domain events — those belong on <code>IntegrationEvent</code>.
-- Create domain events outside the aggregate — handlers, repositories, and services must never instantiate events directly.</p>
+- Create domain events outside the aggregate — handlers, repositories, and services must never instantiate events directly.
+- Invent a domain event to trigger a task or an integration event — a domain event exists only because an aggregate changed.</p>
 <hr />
 <h3 id="repository-domain-port">Repository (Domain Port)</h3>
 <p>A Repository is a domain port — defined in the domain layer, implemented in infrastructure. Its sole concern is the persistence of aggregates: it abstracts storage behind a collection-like interface so the domain never depends on a specific technology. Only aggregate roots have repositories; child entities and value objects are persisted as part of their aggregate, never independently.</p>
@@ -1769,7 +1770,7 @@ the annotation is the only thing that tells PHPStan which query this use case ac
     <span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Published from the <code>DomainEventHandler</code> that reacts to the aggregate's domain event (see below). When the command changes no aggregate (a stateless request, an erasure where the aggregate is deleted, a fan-out), the command handler publishes it directly. Never from the aggregate.</p>
+<p>Published only from the <code>DomainEventHandler</code> that translates the aggregate's domain event (see below) — never from a command handler or the aggregate.</p>
 <p><strong><code>IntegrationEventHandler</code></strong> is used on the consumer side (Subscriber entry point):</p>
 <div class="highlight"><pre><span></span><code><span class="cp">&lt;?php</span>
 
@@ -1798,7 +1799,8 @@ the annotation is the only thing that tells PHPStan which query this use case ac
 - <code>correlationId</code> is mandatory on every integration event — propagate it from the execution context.
 - <code>causationId</code> is the ID of the domain event that triggered this integration event.
 - Version from day one: <code>'1'</code> is a version. Schema evolution adds optional fields; never rename or remove existing ones.
-- Publish via <code>IntegrationEventPublisher</code>, inside the command's transaction: from the <code>DomainEventHandler</code> by default, from the command handler when the command changes no aggregate. Never from the aggregate. Nothing is promoted automatically — a domain event leaves the module only through this explicit translation.</p>
+- Publish via <code>IntegrationEventPublisher</code>, inside the command's transaction, only from a <code>DomainEventHandler</code>. Nothing is promoted automatically — a domain event leaves the module only through this explicit translation.
+- A command handler never publishes one. If it seems to need one, either the aggregate must model the fact (and raise the domain event), or nothing must be sent.</p>
 <p><strong>Don't</strong>
 - Publish integration events directly to the broker from a handler — always go through <code>IntegrationEventPublisher</code>.
 - Omit <code>correlationId</code>.
@@ -1858,7 +1860,7 @@ the annotation is the only thing that tells PHPStan which query this use case ac
     <span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Scheduled from the <code>DomainEventHandler</code> that reacts to the change (or from the command handler when the command changes no aggregate):</p>
+<p>A task is a technical mechanism, not a business fact: whoever needs it schedules it. A <code>DomainEventHandler</code> schedules it when it reacts to a domain fact:</p>
 <div class="highlight"><pre><span></span><code><span class="x">$this-&gt;taskScheduler-&gt;schedule(new SendWelcomeEmailTask(</span>
 <span class="x">    accountId: $event-&gt;aggregateId,</span>
 <span class="x">    email: $event-&gt;ownerEmail,</span>
@@ -1869,12 +1871,12 @@ the annotation is the only thing that tells PHPStan which query this use case ac
 <p><strong>Key points</strong>
 - Name the class imperative + <code>Task</code>; <code>TYPE</code> is a string constant in kebab-case, namespaced by bounded context (<code>accounts.send-welcome-email</code>), used by the worker to route the task to the correct <code>TaskHandler</code>.
 - <code>BackgroundTask</code> generates no id: pass one.
-- Schedule via <code>$taskScheduler-&gt;schedule($task)</code> from the <code>DomainEventHandler</code> by default, from the command handler when the command changes no aggregate — never from the aggregate.
+- Schedule via <code>$taskScheduler-&gt;schedule($task)</code> inside the command's transaction: from the command handler when the task is part of the use case (a password reset email, a counter refresh, a fan-out into per-item tasks), from a <code>DomainEventHandler</code> when it reacts to a domain fact — never from the aggregate. Don't invent a domain event just to schedule a task.
 - Side effects outside the database (email, external APIs) always go through a task, so they happen only after the commit.
 - <code>TaskHandler</code> implementations must be <strong>idempotent</strong> by task ID — at-least-once execution is the delivery guarantee.
 - <code>correlationId</code> is mandatory — read it from the execution context (<code>RequestContext</code>), not from the domain event.
 - Handler parameters keep the base type (<code>BackgroundTask</code>, <code>IntegrationEvent</code>, <code>DomainEvent</code>); PHP forbids narrowing them, so narrow with <code>@param</code>.
-- Set <code>causationId</code> to the domain event ID that triggered the task.</p>
+- Set <code>causationId</code> to the domain event ID that triggered the task, when a domain event did.</p>
 <p><strong>Don't</strong>
 - Perform fire-and-forget work without going through <code>TaskScheduler</code> — tasks not in the outbox are lost on crash.
 - Use background tasks to communicate with other services — use integration events for that.</p>
@@ -1904,7 +1906,7 @@ the annotation is the only thing that tells PHPStan which query this use case ac
 </blockquote>
 <hr />
 <h3 id="domaineventhandler-wiring-integration-events-and-tasks">DomainEventHandler (wiring Integration Events and Tasks)</h3>
-<p>A <code>DomainEventHandler</code> reacts to a domain event inside the same transaction. It is where integration events are published and background tasks are scheduled when the command changed an aggregate (when it changed none, the command handler does it directly). It may also load and change another aggregate of the same module; to reach another module it publishes an integration event and never changes that module's aggregates.</p>
+<p>A <code>DomainEventHandler</code> reacts to a domain event inside the same transaction. It is the only place integration events are published, and it schedules the background tasks that react to the fact (tasks that are part of the use case are scheduled by the command handler). It may also load and change another aggregate of the same module; to reach another module it publishes an integration event and never changes that module's aggregates.</p>
 <div class="highlight"><pre><span></span><code><span class="cp">&lt;?php</span>
 
 <span class="k">declare</span><span class="p">(</span><span class="nx">strict_types</span><span class="o">=</span><span class="mi">1</span><span class="p">);</span>

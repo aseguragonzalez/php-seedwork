@@ -1426,11 +1426,14 @@
 - Transactional atomicity is guaranteed by the outbox: either the aggregate saves and the outbox record is written, or neither happens.
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).</p>
 <p><strong>Do</strong>
-- Integration events and background tasks are always written to the outbox inside the command's transaction. Nothing is promoted automatically: a domain event crosses the module only when a handler explicitly translates it into an integration event. Side effects outside the database (email, external APIs) always go through a background task, so they happen only after the commit.
-- Default: when the command changes an aggregate, the domain event handler that reacts to that aggregate's domain event publishes the integration event or schedules the task.
-- When the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks), the command handler publishes or schedules directly.
-- Never call them from the domain layer.</p>
+- Write integration events and background tasks to the outbox inside the command's transaction.
+- Publish an integration event only from a domain event handler: it is the translation of a real domain event. Nothing is promoted automatically.
+- Schedule a background task from whoever needs it: the command handler when the task is part of the use case (send a password reset email, refresh a counter, fan a purge out into per-item tasks), a domain event handler when the task reacts to a domain fact (send the welcome email after <code>AccountOpened</code>).
+- Route side effects outside the database (email, external APIs) through a background task, so they happen only after the commit.
+- Never call either port from the domain layer.</p>
 <p><strong>Don't</strong>
+- Publish an integration event from a command handler. If one seems needed, either the fact is a business fact and the aggregate must model it (so it raises the domain event that a handler translates), or it isn't and nothing must be sent.
+- Invent a domain event to trigger a task or an integration event — a domain event exists only because an aggregate changed.
 - Assume synchronous delivery.
 - Publish directly to a broker from a handler — always go through the port.</p>
 <hr />
@@ -1625,7 +1628,7 @@
 - Schema evolution: add optional fields (backwards-compatible). Never rename, remove, or change the type of existing fields.
 - Consumers must be idempotent — at-least-once delivery is the default guarantee of any message broker.</p>
 <p><strong>Do</strong>
-- Publish integration events from the domain event handler that reacts to the domain fact; from the command handler only when the command changes no aggregate (see 3.4).
+- Publish integration events from the domain event handler that translates the domain fact — never from a command handler (see 3.4).
 - Version integration events from day one. Even <code>v1</code> is a version.
 - Read <code>correlationId</code> from <code>RequestContext</code> (set at the entry point) and set <code>causationId</code> to the triggering domain event's <code>id</code> — neither <code>Command</code> nor <code>DomainEvent</code> carry these fields.</p>
 <p><strong>Don't</strong>
@@ -1667,7 +1670,7 @@
 - The key distinction from integration events: a background task stays within the service and is processed by a <code>TaskHandler</code> in the same codebase. No external consumer.
 - Handlers must be idempotent — the worker may deliver the task more than once.</p>
 <p><strong>Do</strong>
-- Schedule from the domain event handler that reacts to the change; from the command handler only when the command changes no aggregate (see 3.4).
+- Schedule the task from whoever needs it: the command handler when it is part of the use case, a domain event handler when it reacts to a domain fact (see 3.4). A task is a technical mechanism, not a business fact.
 - Include <code>correlationId</code> (read from <code>RequestContext</code>) and <code>causationId</code> (the triggering domain event's <code>id</code>, when there is one) in every task.
 - Design <code>TaskHandler</code> implementations to be idempotent by task ID.</p>
 <p><strong>Don't</strong>
@@ -1675,19 +1678,20 @@
 - Perform fire-and-forget work without the outbox guarantee — if the service crashes between scheduling and execution, the task would be lost.</p>
 <hr />
 <h3 id="44-decision-guide">4.4 Decision Guide</h3>
-<div class="highlight"><pre><span></span><code>Did something meaningful happen in the domain?
-└── YES → Emit a Domain Event
+<div class="highlight"><pre><span></span><code>Did an aggregate change?
+└── YES → it raises a Domain Event (never invent one)
     │
     ├── Does another bounded context need to know?
-    │   └── YES → Also publish an Integration Event
-    │              (from the DomainEventHandler that reacts to it)
+    │   └── YES → a DomainEventHandler publishes an Integration Event
     │
-    └── Does work need to happen asynchronously within this service?
-        └── YES → Schedule a Background Task
-                   (from the DomainEventHandler that reacts to it)
+    └── Does asynchronous work react to that fact?
+        └── YES → a DomainEventHandler schedules a Background Task
 
-Nothing changed in an aggregate (stateless request, erasure, fan-out)?
-└── The command handler publishes the Integration Event or schedules the Task directly
+Is asynchronous work part of the use case itself (reset email, counter refresh, fan-out)?
+└── YES → the command handler schedules a Background Task
+
+Does a command handler seem to need an Integration Event?
+└── Warning sign: model the fact in the aggregate (it raises the domain event), or send nothing
 </code></pre></div>
 <p><strong>Concrete examples</strong></p>
 <table>
@@ -1728,7 +1732,7 @@ Nothing changed in an aggregate (stateless request, erasure, fan-out)?
 <h3 id="45-cross-cutting-concerns">4.5 Cross-cutting Concerns</h3>
 <p><strong>Naming</strong> — domain events and integration events use past tense and business language; background tasks typically use imperative, action-oriented business language. Every name must be meaningful to a non-technical stakeholder without explanation.</p>
 <p><strong>Idempotency</strong> — at-least-once delivery is the default. Every domain event handler, integration event consumer, and task handler must handle duplicates. Use the event/task <code>id</code> as the deduplication key.</p>
-<p><strong>Traceability</strong> — <code>correlationId</code> does not live on <code>Command</code> or <code>DomainEvent</code>; it is held in a service-defined <code>RequestContext</code>, set at the entry point and read when constructing <code>IntegrationEvent</code> or <code>BackgroundTask</code>. Set <code>causationId</code> to the triggering domain event's <code>id</code>. These two fields, consistently propagated, make the causal chain reconstructable.</p>
+<p><strong>Traceability</strong> — <code>correlationId</code> does not live on <code>Command</code> or <code>DomainEvent</code>; it is held in a service-defined <code>RequestContext</code>, set at the entry point and read when constructing <code>IntegrationEvent</code> or <code>BackgroundTask</code>. Set <code>causationId</code> to the triggering domain event's <code>id</code> (a task scheduled by a command handler has none). These two fields, consistently propagated, make the causal chain reconstructable.</p>
 <hr />
 <h2 id="5-references">5. References</h2>
 <ul>

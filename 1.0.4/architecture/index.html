@@ -1442,13 +1442,14 @@
 <h3 id="42-propagation-rules">4.2 Propagation Rules</h3>
 <div class="highlight"><pre><span></span><code>HTTP Request → RequestContext.correlationId = X
   └── Command dispatched               (no correlationId/causationId fields)
+        ├── BackgroundTask scheduled by the command handler  (correlationId = X, causationId = null)
         └── DomainEvent emitted        (id = Y; no correlationId/causationId fields)
-              └── IntegrationEvent published  (correlationId = X ← RequestContext, causationId = Y)
-                    └── BackgroundTask scheduled  (correlationId = X ← RequestContext, causationId = Y)
+              ├── IntegrationEvent published by a DomainEventHandler  (correlationId = X, causationId = Y)
+              └── BackgroundTask scheduled by a DomainEventHandler    (correlationId = X, causationId = Y)
 </code></pre></div>
 <p><strong>Rules</strong>
 - <code>correlationId</code> is set once at the entry point and stored in <code>RequestContext</code>. It never changes within a chain. When constructing <code>IntegrationEvent</code> or <code>BackgroundTask</code>, read it from <code>RequestContext</code>.
-- <code>causationId</code> is the <code>id</code> of the domain event that triggered the outbound message. Set it to <code>domainEvent.id</code> inside the <code>DomainEventHandler</code>.
+- <code>causationId</code> is the <code>id</code> of the domain event that triggered the outbound message: set it to <code>domainEvent.id</code> inside the <code>DomainEventHandler</code>. An integration event always has one. A task the command handler schedules as part of the use case has no triggering domain event, so its <code>causationId</code> is <code>null</code>.
 - If there is no parent (e.g. a cron job or a DLQ re-queue), generate a new <code>correlationId</code> and initialise <code>RequestContext</code> with it.</p>
 <h3 id="43-minimum-recommended-fields">4.3 Minimum Recommended Fields</h3>
 <p><strong>Integration events</strong> — base class provides <code>id</code>, <code>type</code>, <code>version</code>, <code>aggregateId</code>, <code>payload</code>, <code>correlationId</code>, <code>occurredAt</code>, <code>causationId?</code>, <code>metadata?</code>. Reuse the domain event's <code>occurredAt</code>; put any extra context (emitting service, tenant) in <code>metadata</code>.</p>
@@ -1473,8 +1474,8 @@
 </tr>
 <tr>
 <td><code>causationId</code></td>
-<td>string</td>
-<td>Direct parent identifier (UUID recommended)</td>
+<td>?string</td>
+<td>Id of the domain event this event translates (always set)</td>
 </tr>
 <tr>
 <td><code>occurredAt</code></td>
@@ -1515,8 +1516,8 @@
 </tr>
 <tr>
 <td><code>causationId</code></td>
-<td>string</td>
-<td>Direct parent identifier (UUID recommended)</td>
+<td>?string</td>
+<td>Id of the triggering domain event; <code>null</code> when the command handler scheduled the task</td>
 </tr>
 <tr>
 <td><code>type</code></td>
@@ -1531,7 +1532,7 @@
 - Use structured logging — log <code>correlationId</code> and <code>causationId</code> as indexed fields, not embedded in a message string.</p>
 <p><strong>Don't</strong>
 - Generate a new <code>correlationId</code> mid-chain.
-- Omit <code>causationId</code> — without it, the causal graph is incomplete.</p>
+- Omit <code>causationId</code> on an integration event or on a task a domain event handler schedules — without it, the causal graph is incomplete.</p>
 <hr />
 <h2 id="5-references">5. References</h2>
 <ul>
