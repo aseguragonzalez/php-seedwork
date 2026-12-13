@@ -69,7 +69,8 @@ the `DomainEventPublishingRepository` subclass publishes to.
   stores them as saved, which is why the example writes its own in-memory repository.
 - A domain event handler may change another aggregate of the same module (other modules: publish an integration
   event). Save it through the undecorated repository: `DeferredDomainEventBus` runs no further rounds, and `publish()`
-  during `dispatch()` throws `\LogicException`.
+  during `dispatch()` throws `\LogicException`. The events that aggregate raises are then never dispatched; if they
+  need handlers, schedule a task for that change instead.
 - `DeferredDomainEventBus`, the unit of work's session and the request context are instance state: build them per
   request, never as container singletons in a long-running worker (Swoole, RoadRunner, FrankenPHP worker mode).
 - Only a `\DomainException` thrown by a command handler becomes `Result::failed()`; its code is the short class name in
