@@ -1,3 +1,9 @@
+## [1.0.4](https://github.com/aseguragonzalez/php-seedwork/compare/v1.0.3...v1.0.4) (2026-12-13)
+
+### Bug Fixes
+
+* align the docs and the BankAccount example with the public API ([#157](https://github.com/aseguragonzalez/php-seedwork/issues/157)) ([1701d1c](https://github.com/aseguragonzalez/php-seedwork/commit/1701d1c2a7e9a568a3df4ce4f72946abd90d21fb))
+
 ## [1.0.3](https://github.com/aseguragonzalez/php-seedwork/compare/v1.0.2...v1.0.3) (2026-09-27)
 
 
