@@ -24,8 +24,8 @@ When a guide and `vendor/aseguragonzalez/php-seedwork/src/` disagree, the source
 
 When the repository has no code of its own yet, take `examples/BankAccount/` as the structural reference: its folder
 layout, one folder per use case under `Application/` (`<UseCase>` interface, `<UseCase>Command` or `<UseCase>Query`,
-`<UseCase>Handler`), one exception class per domain rule named after the rule with no `Exception` suffix, integration
-event and task types in kebab-case namespaced by bounded context, and a composition root outside the layers. The full
+`<UseCase>Handler`), one exception class per domain rule named after the rule with no `Exception` suffix, background
+task types in kebab-case namespaced by bounded context, and a composition root outside the layers. The full
 list is coding-standards "Naming Conventions". When the repository already has code, follow its existing conventions first and use the docs for
 what it doesn't show.
 
