@@ -1,0 +1,11 @@
+{
+  "author": {
+    "name": "aseguragonzalez"
+  },
+  "description": "Points Claude to the php-seedwork guides and example installed in vendor/ when it adds commands, queries, events, tasks or repositories",
+  "homepage": "https://github.com/aseguragonzalez/php-seedwork",
+  "license": "MIT",
+  "name": "php-seedwork",
+  "repository": "https://github.com/aseguragonzalez/php-seedwork",
+  "version": "0.1.0"
+}

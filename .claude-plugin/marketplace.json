@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "description": "Claude Code plugins for projects built on aseguragonzalez/php-seedwork"
+  },
+  "name": "php-seedwork",
+  "owner": {
+    "name": "aseguragonzalez"
+  },
+  "plugins": [
+    {
+      "description": "Points Claude to the php-seedwork guides and example installed in vendor/ when it adds commands, queries, events, tasks or repositories",
+      "name": "php-seedwork",
+      "source": "./claude-plugin"
+    }
+  ]
+}

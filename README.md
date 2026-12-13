@@ -70,6 +70,38 @@ After installation, the library is available under the `SeedWork\` namespace.
 
 Source and issue tracker: [php-seedwork](https://github.com/aseguragonzalez/php-seedwork).
 
+## Claude Code plugin
+
+This repository is also a Claude Code plugin marketplace. Its `php-seedwork` plugin adds a skill that tells Claude
+which of the guides and example files Composer installs in `vendor/aseguragonzalez/php-seedwork/docs` to read when it
+adds a command, query, event, task or repository, including in a repository with no code yet.
+
+A product repository declares it in its committed `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "php-seedwork": {
+      "source": { "source": "github", "repo": "aseguragonzalez/php-seedwork" }
+    }
+  },
+  "enabledPlugins": {
+    "php-seedwork@php-seedwork": true
+  }
+}
+```
+
+The settings apply once the folder is trusted. Each clone installs the plugin once:
+
+```bash
+claude plugin install php-seedwork@php-seedwork --scope project
+```
+
+`claude plugin marketplace add aseguragonzalez/php-seedwork --scope project` writes the marketplace entry for you.
+The skill reads the docs from the installed package, so they match the version the repository depends on. Its eval
+suite is in `claude-plugin/evals/` (`claude plugin eval ./claude-plugin --scaffold --allow-tools Write Edit`; the
+scaffold needs PHP 8.4+ and Composer).
+
 ## Built with
 
 - **PHP** 8.4
