@@ -84,13 +84,14 @@ Pick it by **which layer actually changed**, not by habit:
 | `src/` behaviour (bug fix) | `fix:` | patch |
 | `src/` behaviour (new capability) | `feat:` | minor |
 | `src/` breaking change (renamed class, required param added, return type changed, non-abstract → abstract, etc.) | `fix!:` / `feat!:` | major |
-| `docs/`, examples, README only | `docs:` | none |
+| Shipped docs: `docs/*.md`, `docs/examples/` (in the Composer dist) | `fix:` | patch |
+| `README.md`, `CLAUDE.md`, `docs/` files the dist excludes | `docs:` | none |
 | CI/pipeline/workflow files | `ci:` | none |
 | Build tooling, dependencies (non-behavioural) | `build:` | none |
 | Refactor with no behaviour change | `refactor:` | none |
 | Test-only changes | `test:` | none |
 
-A mismatched type (e.g. `fix:` for a docs-only change) either ships a spurious release or
+A mismatched type (e.g. `fix:` for a README-only change, or `docs:` for a change to the shipped docs) either ships a spurious release or
 silently swallows one that should have shipped — both are defects.
 
 An optional `(scope)` is allowed and encouraged (`fix(ci):`, `build(deps):`,

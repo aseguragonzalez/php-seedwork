@@ -398,14 +398,15 @@ Two fields make the chain reconstructable:
 ```
 HTTP Request → RequestContext.correlationId = X
   └── Command dispatched               (no correlationId/causationId fields)
+        ├── BackgroundTask scheduled by the command handler  (correlationId = X, causationId = null)
         └── DomainEvent emitted        (id = Y; no correlationId/causationId fields)
-              └── IntegrationEvent published  (correlationId = X ← RequestContext, causationId = Y)
-                    └── BackgroundTask scheduled  (correlationId = X ← RequestContext, causationId = Y)
+              ├── IntegrationEvent published by a DomainEventHandler  (correlationId = X, causationId = Y)
+              └── BackgroundTask scheduled by a DomainEventHandler    (correlationId = X, causationId = Y)
 ```
 
 **Rules**
 - `correlationId` is set once at the entry point and stored in `RequestContext`. It never changes within a chain. When constructing `IntegrationEvent` or `BackgroundTask`, read it from `RequestContext`.
-- `causationId` is the `id` of the domain event that triggered the outbound message. Set it to `domainEvent.id` inside the `DomainEventHandler`.
+- `causationId` is the `id` of the domain event that triggered the outbound message: set it to `domainEvent.id` inside the `DomainEventHandler`. An integration event always has one. A task the command handler schedules as part of the use case has no triggering domain event, so its `causationId` is `null`.
 - If there is no parent (e.g. a cron job or a DLQ re-queue), generate a new `correlationId` and initialise `RequestContext` with it.
 
 ### 4.3 Minimum Recommended Fields
@@ -416,7 +417,7 @@ HTTP Request → RequestContext.correlationId = X
 |---|---|---|
 | `id` | string | Unique identifier (when none is passed, `IntegrationEvent` generates `evt-` + `uniqid()`; pass a UUID if consumers need one) |
 | `correlationId` | string | Originating operation identifier (UUID recommended) |
-| `causationId` | string | Direct parent identifier (UUID recommended) |
+| `causationId` | ?string | Id of the domain event this event translates (always set) |
 | `occurredAt` | ISO-8601 | When the fact occurred (UTC) |
 | `type` | string | Event type discriminator |
 | `version` | string | Schema version (`"1"`, `"2"`) |
@@ -427,7 +428,7 @@ HTTP Request → RequestContext.correlationId = X
 |---|---|---|
 | `id` | string | Unique task ID (UUID recommended) |
 | `correlationId` | string | Originating operation identifier (UUID recommended) |
-| `causationId` | string | Direct parent identifier (UUID recommended) |
+| `causationId` | ?string | Id of the triggering domain event; `null` when the command handler scheduled the task |
 | `type` | string | Task type discriminator |
 
 **Structured log entries** should always include `correlationId` and `causationId` as indexed fields.
@@ -438,7 +439,7 @@ HTTP Request → RequestContext.correlationId = X
 
 **Don't**
 - Generate a new `correlationId` mid-chain.
-- Omit `causationId` — without it, the causal graph is incomplete.
+- Omit `causationId` on an integration event or on a task a domain event handler schedules — without it, the causal graph is incomplete.
 
 ---
 

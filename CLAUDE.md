@@ -65,8 +65,11 @@ devcontainer exec --workspace-folder . make <target>
 Conventional Commits drive `semantic-release` (see `.releaserc.json`) — the commit type alone decides
 whether (and what kind of) a release ships, so getting it wrong is not cosmetic.
 
-- The commit **type must match the layer actually changed**: `docs:` for changes limited to `docs/` or
- examples, `ci:`/`build:` for pipeline/tooling changes, `fix:`/`feat:` only when `src/` behaviour changes.
+- The commit **type must match the layer actually changed**: `fix:`/`feat:` when `src/` behaviour changes;
+ `fix:` when the shipped docs change (`docs/*.md` and `docs/examples/`, which Composer installs in `vendor/`), so
+ they get a patch release; `docs:` for `README.md`, `CLAUDE.md` or `docs/` files the dist excludes (README ships too,
+ but the plugin skill doesn't read it, and a README-only change goes out with the next release);
+ `ci:`/`build:` for pipeline/tooling changes.
 - **Breaking changes use `!`** (`fix!:`/`feat!:`) so semantic-release cuts a major version. Any of the
  backward-compatibility violations in "Key rules" below (required param added, class renamed, return type
  changed, etc.) is a breaking change and must be marked this way — never shipped as a plain `fix:`/`feat:`.
