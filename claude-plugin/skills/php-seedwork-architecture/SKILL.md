@@ -68,8 +68,9 @@ the `DomainEventPublishingRepository` subclass publishes to.
   snake_case, so name one class per rule. `ValidationErrors` is thrown by the command or query constructor, before the
   bus. The query bus maps nothing, and a `\ValueError` from `Enum::from()` escapes both buses: validate input in the
   command or query's `validate()`.
-- The base classes are `readonly`: subclasses must be declared `readonly`. Their constructors call `validate()`, so
-  promote the subclass's fields and call `parent::__construct()` last.
+- The base classes are `readonly`: subclasses must be declared `readonly`. `AggregateRoot`, `Entity`, `ValueObject`,
+  `Command` and `Query` call `validate()` from their constructor, so promote the subclass's fields and call
+  `parent::__construct()` last.
 - `handle()` keeps the base parameter type (`Command`, `Query`, `DomainEvent`, `BackgroundTask`, `IntegrationEvent`);
   narrowing it is a fatal error. Narrow with a `@param` docblock.
 - `DomainEventPublishingRepository` is abstract: extend it with a class that also implements your domain repository
