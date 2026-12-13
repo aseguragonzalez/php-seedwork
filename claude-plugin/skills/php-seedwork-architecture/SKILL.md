@@ -53,8 +53,10 @@ Wiring a command bus with `CommandBusBuilder`: the first step declared is the ou
 `->withTransaction($unitOfWork)` before `->withDomainEventCoordination($domainEventBus)`, so domain event handlers, and
 the outbox writes they make, run inside the transaction, before the commit. `use()` steps follow the same rule.
 
-Publishing an integration event or scheduling a background task: the aggregate records a domain event, and that
-event's domain event handler publishes or schedules, never the command handler.
+Publishing an integration event or scheduling a background task: both go to the outbox inside the command's
+transaction. When the command changes an aggregate, the domain event handler that reacts to its domain event publishes
+or schedules; when it changes none (stateless request, erasure, fan-out), the command handler does it directly. Side
+effects outside the database always go through a task. Details: best-practices 3.4.
 
 Adding a domain event handler: subscribe it on the `DeferredDomainEventBus` in the composition root, the same instance
 the `DomainEventPublishingRepository` subclass publishes to.
@@ -65,8 +67,9 @@ the `DomainEventPublishingRepository` subclass publishes to.
 - A repository's `save()` has to store the aggregate without its events (rebuild it with the aggregate's `build()`
   factory), or the next command loads the old events and publishes them again. `SeedWork\Testing\InMemoryRepository`
   stores them as saved, which is why the example writes its own in-memory repository.
-- A domain event handler can't save through a `DomainEventPublishingRepository` over the same `DeferredDomainEventBus`:
-  publishing during `dispatch()` throws `\LogicException`. Schedule a background task for the follow-up instead.
+- A domain event handler may change another aggregate of the same module (other modules: publish an integration
+  event). Save it through the undecorated repository: `DeferredDomainEventBus` runs no further rounds, and `publish()`
+  during `dispatch()` throws `\LogicException`.
 - `DeferredDomainEventBus`, the unit of work's session and the request context are instance state: build them per
   request, never as container singletons in a long-running worker (Swoole, RoadRunner, FrankenPHP worker mode).
 - Only a `\DomainException` thrown by a command handler becomes `Result::failed()`; its code is the short class name in
