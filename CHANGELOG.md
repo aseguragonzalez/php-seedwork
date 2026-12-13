@@ -1,3 +1,9 @@
+## [1.0.5](https://github.com/aseguragonzalez/php-seedwork/compare/v1.0.4...v1.0.5) (2026-12-13)
+
+### Bug Fixes
+
+* state who publishes integration events and who schedules tasks ([#165](https://github.com/aseguragonzalez/php-seedwork/issues/165)) ([84daa35](https://github.com/aseguragonzalez/php-seedwork/commit/84daa3500b9efa33a6719fcd7e9856c9eb3c971a))
+
 ## [1.0.4](https://github.com/aseguragonzalez/php-seedwork/compare/v1.0.3...v1.0.4) (2026-12-13)
 
 ### Bug Fixes
