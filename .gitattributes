@@ -1,6 +1,8 @@
 # Composer installs the Packagist dist (the GitHub archive of the tag), which honours export-ignore.
 # Consumers get src/, docs/ (guides and the BankAccount example), README.md, LICENSE and composer.json.
 /.claude export-ignore
+/.claude-plugin export-ignore
+/claude-plugin export-ignore
 /.devcontainer export-ignore
 /.github export-ignore
 /.vscode export-ignore
