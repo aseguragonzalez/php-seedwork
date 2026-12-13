@@ -83,7 +83,7 @@ An aggregate is a **consistency boundary**. It groups one or more entities and v
 
 **Do**
 - Design the aggregate around the business invariants it must enforce.
-- Use `reconstitute` (or equivalent) static factory when loading from persistence — no events.
+- Use a `build` static factory when loading from persistence — no events. Repositories store that form, so a later load doesn't carry events that were already published.
 
 **Don't**
 - Put infrastructure or application logic inside the aggregate.
@@ -203,7 +203,7 @@ A query is a **request for data with no side effects**.
 **Key points**
 - Returns `Maybe<TResult>` — either a result or nothing.
 - Query handlers are strictly read-only. No state changes, no command dispatching.
-- Use **read repositories** (ad-hoc ports defined in the application layer), not the domain repository. The domain repository loads full aggregates; queries often need projections.
+- Prefer **read repositories** (ad-hoc ports defined in the application layer) once a query needs a projection the aggregate doesn't give. For a single-aggregate read, depending on the domain repository and projecting in the handler is acceptable (the example's `GetBankAccountStatusHandler` does).
 - Returns DTOs (plain data objects with primitive fields) — never domain entities.
 
 **Do**
@@ -233,7 +233,7 @@ The Unit of Work defines the **transaction boundary** for a command execution.
 
 **Don't**
 - Open a transaction manually in a handler.
-- Span a transaction across multiple aggregate roots or multiple commands.
+- Span a transaction across multiple commands. (Several aggregates of the same module may change in one command's transaction — e.g. through a domain event handler, see 4.1.)
 
 ---
 
@@ -256,7 +256,10 @@ Two outbound ports at the application layer manage **eventual side effects**:
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).
 
 **Do**
-- Call `IntegrationEventPublisher.publish` and `TaskScheduler.schedule` from command handlers or domain event handlers — never from the domain layer.
+- Integration events and background tasks are always written to the outbox inside the command's transaction. Nothing is promoted automatically: a domain event crosses the module only when a handler explicitly translates it into an integration event. Side effects outside the database (email, external APIs) always go through a background task, so they happen only after the commit.
+- Default: when the command changes an aggregate, the domain event handler that reacts to that aggregate's domain event publishes the integration event or schedules the task.
+- When the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks), the command handler publishes or schedules directly.
+- Never call them from the domain layer.
 
 **Don't**
 - Assume synchronous delivery.
@@ -404,10 +407,12 @@ A domain event is an **in-process fact within the same bounded context**.
 - Processed by `DomainEventHandler` implementations registered on the `DomainEventBus`.
 - Handlers run within the same transaction as the command — if the transaction rolls back, their transactional effects are rolled back.
 - The `DomainEventPublishingRepository` decorator publishes recorded events automatically after `save` to the configured `DomainEventBus`. When that bus is deferred, this means the events are buffered on `save` and the handlers execute later, after the command handler completes but before the transaction commits. Handlers are unaware of the publishing mechanism.
-- The deferred bus (`DeferredDomainEventBus`) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID — saving the same aggregate twice in one transaction does not duplicate events.
+- The deferred bus (`DeferredDomainEventBus`) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID within one command — saving the same aggregate twice in one transaction does not duplicate events. Across commands it is the repository's job: it stores the aggregate without its events.
 
 **Do**
 - Use domain events for intra-bounded-context reactions: updating a read model, enforcing a cross-aggregate invariant reactively, triggering a follow-up operation within the same service.
+- A domain event handler may load and change another aggregate of the same module, in the same transaction. To reach another module, publish an integration event; never change another module's aggregate.
+- With this package's `DeferredDomainEventBus`, save that aggregate through the undecorated repository: `publish()` during `dispatch()` throws `\LogicException`, so the bus doesn't dispatch the events that aggregate raises in a further round. If those events must have handlers, raise the follow-up as a background task instead.
 
 **Don't**
 - Use domain events to notify other services or bounded contexts.
@@ -433,7 +438,7 @@ An integration event is a **public notification that something relevant happened
 - Consumers must be idempotent — at-least-once delivery is the default guarantee of any message broker.
 
 **Do**
-- Publish integration events from domain event handlers (reacting to a domain fact).
+- Publish integration events from the domain event handler that reacts to the domain fact; from the command handler only when the command changes no aggregate (see 3.4).
 - Version integration events from day one. Even `v1` is a version.
 - Read `correlationId` from `RequestContext` (set at the entry point) and set `causationId` to the triggering domain event's `id` — neither `Command` nor `DomainEvent` carry these fields.
 
@@ -462,7 +467,8 @@ A background task is **deferred work within the same service**.
 - Handlers must be idempotent — the worker may deliver the task more than once.
 
 **Do**
-- Include `correlationId` (read from `RequestContext`) and `causationId` (the triggering domain event's `id`) in every task.
+- Schedule from the domain event handler that reacts to the change; from the command handler only when the command changes no aggregate (see 3.4).
+- Include `correlationId` (read from `RequestContext`) and `causationId` (the triggering domain event's `id`, when there is one) in every task.
 - Design `TaskHandler` implementations to be idempotent by task ID.
 
 **Don't**
@@ -479,11 +485,14 @@ Did something meaningful happen in the domain?
     │
     ├── Does another bounded context need to know?
     │   └── YES → Also publish an Integration Event
-    │              (from a DomainEventHandler)
+    │              (from the DomainEventHandler that reacts to it)
     │
     └── Does work need to happen asynchronously within this service?
         └── YES → Schedule a Background Task
-                   (from a DomainEventHandler)
+                   (from the DomainEventHandler that reacts to it)
+
+Nothing changed in an aggregate (stateless request, erasure, fan-out)?
+└── The command handler publishes the Integration Event or schedules the Task directly
 ```
 
 **Concrete examples**

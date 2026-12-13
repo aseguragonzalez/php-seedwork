@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\OpenAccount\OpenAccountCommand;
-use Examples\BankAccount\Application\OpenAccount\OpenAccountCommandHandler;
+use Examples\BankAccount\Application\OpenAccount\OpenAccountHandler;
 use Examples\BankAccount\Infrastructure\Repositories\InMemoryBankAccountRepository;
 use Examples\BankAccount\Infrastructure\Repositories\PublishingBankAccountRepository;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +30,7 @@ final class OpenAccountHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             OpenAccountCommand::class,
-            new OpenAccountCommandHandler($publishingRepo)
+            new OpenAccountHandler($publishingRepo)
         );
         $bus = (new CommandBusBuilder($registry))
             ->withDomainEventCoordination($domainEventBus)
@@ -48,5 +48,12 @@ final class OpenAccountHandlerTest extends TestCase
         $this->expectException(ValidationErrors::class);
 
         new OpenAccountCommand('');
+    }
+
+    public function testUnsupportedCurrencyFailsValidationOnInstantiation(): void
+    {
+        $this->expectException(ValidationErrors::class);
+
+        new OpenAccountCommand('XXX');
     }
 }

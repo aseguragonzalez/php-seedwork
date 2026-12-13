@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Application\AccountOpened;
 
+use Examples\BankAccount\Domain\Events\AccountOpened;
 use SeedWork\Application\IntegrationEvent;
 
 /**
@@ -16,17 +17,44 @@ use SeedWork\Application\IntegrationEvent;
  */
 final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 {
-    public function __construct(string $accountId, string $currency, string $correlationId)
-    {
+    public const string TYPE = 'banking.bank_account.account_opened';
+    public const string VERSION = '1';
+
+    /**
+     * @param array{accountId: string, currency: string} $payload
+     */
+    private function __construct(
+        string $aggregateId,
+        array $payload,
+        string $correlationId,
+        string $causationId,
+        \DateTimeImmutable $occurredAt,
+    ) {
         parent::__construct(
-            type: 'bank_account.account_opened',
-            version: '1.0',
-            aggregateId: $accountId,
+            type: self::TYPE,
+            version: self::VERSION,
+            aggregateId: $aggregateId,
+            payload: $payload,
+            correlationId: $correlationId,
+            occurredAt: $occurredAt,
+            causationId: $causationId,
+        );
+    }
+
+    /**
+     * The domain event is the cause: its id is the causation id and its occurredAt is reused.
+     */
+    public static function fromDomainEvent(AccountOpened $event, string $correlationId): self
+    {
+        return new self(
+            aggregateId: $event->aggregateId,
             payload: [
-                'accountId' => $accountId,
-                'currency' => $currency,
+                'accountId' => $event->accountId->value,
+                'currency' => $event->initialBalance->currency->value,
             ],
-            correlationId: $correlationId
+            correlationId: $correlationId,
+            causationId: $event->id,
+            occurredAt: $event->occurredAt,
         );
     }
 }

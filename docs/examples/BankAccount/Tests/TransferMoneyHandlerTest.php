@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\TransferMoney\TransferMoneyCommand;
-use Examples\BankAccount\Application\TransferMoney\TransferMoneyCommandHandler;
+use Examples\BankAccount\Application\TransferMoney\TransferMoneyHandler;
 use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
@@ -84,7 +84,7 @@ final class TransferMoneyHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             TransferMoneyCommand::class,
-            new TransferMoneyCommandHandler($publishingRepo)
+            new TransferMoneyHandler($publishingRepo)
         );
 
         return (new CommandBusBuilder($registry))

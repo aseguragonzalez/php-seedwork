@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Entities;
 
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\InvalidAmount;
+use Examples\BankAccount\Domain\Exceptions\TransactionInTheFuture;
 use Examples\BankAccount\Domain\ValueObjects\Money;
 use Examples\BankAccount\Domain\ValueObjects\TransactionType;
 use SeedWork\Domain\Entity;
@@ -49,11 +50,11 @@ final readonly class Transaction extends Entity
     protected function validate(): void
     {
         if ($this->amount->amount <= 0) {
-            throw new BankAccountException('Transaction amount must be greater than 0');
+            throw new InvalidAmount($this->amount->amount);
         }
 
         if ($this->createdAt > new \DateTimeImmutable()) {
-            throw new BankAccountException('Transaction created at cannot be in the future');
+            throw new TransactionInTheFuture($this->createdAt);
         }
     }
 }

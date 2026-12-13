@@ -5,6 +5,7 @@ PHP applications.
 
 ## Contents
 
+- [Getting started](getting-started.md) — The smallest end-to-end walkthrough.
 - [Architecture](architecture.md) — Standard service anatomy, outbox pattern, Unit
   of Work, idempotency, retry/DLQ, and observability (correlationId/causationId).
 - [Best practices](best-practices.md) — DDD/hexagonal layer rules, component
@@ -20,10 +21,11 @@ PHP applications.
 A full working example that uses all SeedWork building blocks lives in:
 
 - **[examples/BankAccount/](examples/BankAccount/)** — Domain
-  (aggregate root, entities, value objects, events, repository interface, obtainer),
-  application (commands, queries, command/query handlers, event handlers), and
-  infrastructure (in-memory aggregate repository, in-memory query repository for
-  projections). Use it as a reference when building your own bounded context.
+  (aggregate root, entity, value objects, events, one exception per rule, repository
+  interface), application (commands, a query, their handlers, a domain event handler,
+  an integration event, a background task, the request context), infrastructure
+  (in-memory repository and unit of work), and `CompositionRoot.php`. Use it as a
+  reference when building your own bounded context.
 
 ## Quick links
 
@@ -31,5 +33,5 @@ A full working example that uses all SeedWork building blocks lives in:
   Aggregates, Events, Repositories.
 - [Application layer](component-reference.md#application-layer) — Commands,
   Queries, Buses, Event handling.
-- [Infrastructure](component-reference.md#infrastructure-layer) — Container
-  buses, transactions, deferred events.
+- [Infrastructure](component-reference.md#infrastructure-layer) — Registry
+  buses, transactions, deferred events, outbox.

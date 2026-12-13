@@ -35,10 +35,11 @@ SeedWork sits between project conventions and application/domain code.
 - **Application layer:** Use case interfaces extend `CommandHandler`
   or `QueryHandler` and implement `handle()`. Handlers
   implement those interfaces and depend on domain repository interfaces.
-- **Infrastructure layer:** Implements `Repository` and optionally
-  `DomainEventBus` (e.g. `DeferredDomainEventBus`). Controllers dispatch to use
-  cases; middleware or similar calls `DomainEventBus::publish()` after handling
-  a request.
+- **Infrastructure layer:** Implements `Repository` and `UnitOfWork`, wraps
+  repositories in `DomainEventPublishingRepository` (which publishes the saved
+  aggregate's events to a `DeferredDomainEventBus`), and builds the command bus with
+  `CommandBusBuilder` (transaction, then domain event coordination). Controllers
+  dispatch commands and queries through the buses.
 
 ## Requirements
 
@@ -62,9 +63,10 @@ After installation, the library is available under the `SeedWork\` namespace.
   classes, and infrastructure components.
 - **[Coding standards](docs/coding-standards.md)** — Conventions and do/don't
   guidelines.
-- **[docs/examples/BankAccount/](docs/examples/BankAccount/)** — Full
-  working example (including query handlers and query repository for
-  projections) about how to use the package.
+- **[docs/examples/BankAccount/](docs/examples/BankAccount/)** — Full,
+  tested example: aggregate, commands, a query, a domain event handler that
+  publishes an integration event and schedules a background task, an in-memory
+  unit of work, and the composition root.
 
 Source and issue tracker: [php-seedwork](https://github.com/aseguragonzalez/php-seedwork).
 
@@ -144,7 +146,7 @@ The server watches for file changes and reloads the browser automatically. Press
 Releases are fully automated via [semantic-release](https://semantic-release.gitbook.io).
 No manual version bumps or CHANGELOG edits are needed.
 
-- **Automatic:** Merging to `main` triggers the `publish.yml` workflow. semantic-release
+- **Automatic:** Merging to `main` triggers the `release.yml` workflow. semantic-release
   analyses the commits since the last release, computes the next version following
   [Conventional Commits](https://www.conventionalcommits.org), updates `CHANGELOG.md`,
   creates a git tag, and publishes a GitHub Release.
