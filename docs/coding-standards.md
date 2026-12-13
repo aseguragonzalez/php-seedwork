@@ -287,6 +287,7 @@ final readonly class AccountOpened extends DomainEvent
 - Use domain events to communicate to other services — use Integration Events for that.
 - Add `type`, `version`, or `correlationId` to domain events — those belong on `IntegrationEvent`.
 - Create domain events outside the aggregate — handlers, repositories, and services must never instantiate events directly.
+- Invent a domain event to trigger a task or an integration event — a domain event exists only because an aggregate changed.
 
 ---
 
@@ -650,7 +651,7 @@ final readonly class AccountOpenedIntegrationEvent extends IntegrationEvent
 }
 ```
 
-Published from the `DomainEventHandler` that reacts to the aggregate's domain event (see below). When the command changes no aggregate (a stateless request, an erasure where the aggregate is deleted, a fan-out), the command handler publishes it directly. Never from the aggregate.
+Published only from the `DomainEventHandler` that translates the aggregate's domain event (see below) — never from a command handler or the aggregate.
 
 **`IntegrationEventHandler`** is used on the consumer side (Subscriber entry point):
 
@@ -683,7 +684,8 @@ final readonly class AccountOpenedIntegrationEventHandler implements Integration
 - `correlationId` is mandatory on every integration event — propagate it from the execution context.
 - `causationId` is the ID of the domain event that triggered this integration event.
 - Version from day one: `'1'` is a version. Schema evolution adds optional fields; never rename or remove existing ones.
-- Publish via `IntegrationEventPublisher`, inside the command's transaction: from the `DomainEventHandler` by default, from the command handler when the command changes no aggregate. Never from the aggregate. Nothing is promoted automatically — a domain event leaves the module only through this explicit translation.
+- Publish via `IntegrationEventPublisher`, inside the command's transaction, only from a `DomainEventHandler`. Nothing is promoted automatically — a domain event leaves the module only through this explicit translation.
+- A command handler never publishes one. If it seems to need one, either the aggregate must model the fact (and raise the domain event), or nothing must be sent.
 
 **Don't**
 - Publish integration events directly to the broker from a handler — always go through `IntegrationEventPublisher`.
@@ -752,7 +754,7 @@ final readonly class SendWelcomeEmailTaskHandler implements TaskHandler
 }
 ```
 
-Scheduled from the `DomainEventHandler` that reacts to the change (or from the command handler when the command changes no aggregate):
+A task is a technical mechanism, not a business fact: whoever needs it schedules it. A `DomainEventHandler` schedules it when it reacts to a domain fact:
 
 ```php
 $this->taskScheduler->schedule(new SendWelcomeEmailTask(
@@ -766,12 +768,12 @@ $this->taskScheduler->schedule(new SendWelcomeEmailTask(
 **Key points**
 - Name the class imperative + `Task`; `TYPE` is a string constant in kebab-case, namespaced by bounded context (`accounts.send-welcome-email`), used by the worker to route the task to the correct `TaskHandler`.
 - `BackgroundTask` generates no id: pass one.
-- Schedule via `$taskScheduler->schedule($task)` from the `DomainEventHandler` by default, from the command handler when the command changes no aggregate — never from the aggregate.
+- Schedule via `$taskScheduler->schedule($task)` inside the command's transaction: from the command handler when the task is part of the use case (a password reset email, a counter refresh, a fan-out into per-item tasks), from a `DomainEventHandler` when it reacts to a domain fact — never from the aggregate. Don't invent a domain event just to schedule a task.
 - Side effects outside the database (email, external APIs) always go through a task, so they happen only after the commit.
 - `TaskHandler` implementations must be **idempotent** by task ID — at-least-once execution is the delivery guarantee.
 - `correlationId` is mandatory — read it from the execution context (`RequestContext`), not from the domain event.
 - Handler parameters keep the base type (`BackgroundTask`, `IntegrationEvent`, `DomainEvent`); PHP forbids narrowing them, so narrow with `@param`.
-- Set `causationId` to the domain event ID that triggered the task.
+- Set `causationId` to the domain event ID that triggered the task, when a domain event did.
 
 **Don't**
 - Perform fire-and-forget work without going through `TaskScheduler` — tasks not in the outbox are lost on crash.
@@ -814,7 +816,7 @@ Inject `RequestContext` into any `DomainEventHandler` that builds integration ev
 
 ### DomainEventHandler (wiring Integration Events and Tasks)
 
-A `DomainEventHandler` reacts to a domain event inside the same transaction. It is where integration events are published and background tasks are scheduled when the command changed an aggregate (when it changed none, the command handler does it directly). It may also load and change another aggregate of the same module; to reach another module it publishes an integration event and never changes that module's aggregates.
+A `DomainEventHandler` reacts to a domain event inside the same transaction. It is the only place integration events are published, and it schedules the background tasks that react to the fact (tasks that are part of the use case are scheduled by the command handler). It may also load and change another aggregate of the same module; to reach another module it publishes an integration event and never changes that module's aggregates.
 
 ```php
 <?php

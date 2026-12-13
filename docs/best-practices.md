@@ -256,12 +256,15 @@ Two outbound ports at the application layer manage **eventual side effects**:
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).
 
 **Do**
-- Integration events and background tasks are always written to the outbox inside the command's transaction. Nothing is promoted automatically: a domain event crosses the module only when a handler explicitly translates it into an integration event. Side effects outside the database (email, external APIs) always go through a background task, so they happen only after the commit.
-- Default: when the command changes an aggregate, the domain event handler that reacts to that aggregate's domain event publishes the integration event or schedules the task.
-- When the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks), the command handler publishes or schedules directly.
-- Never call them from the domain layer.
+- Write integration events and background tasks to the outbox inside the command's transaction.
+- Publish an integration event only from a domain event handler: it is the translation of a real domain event. Nothing is promoted automatically.
+- Schedule a background task from whoever needs it: the command handler when the task is part of the use case (send a password reset email, refresh a counter, fan a purge out into per-item tasks), a domain event handler when the task reacts to a domain fact (send the welcome email after `AccountOpened`).
+- Route side effects outside the database (email, external APIs) through a background task, so they happen only after the commit.
+- Never call either port from the domain layer.
 
 **Don't**
+- Publish an integration event from a command handler. If one seems needed, either the fact is a business fact and the aggregate must model it (so it raises the domain event that a handler translates), or it isn't and nothing must be sent.
+- Invent a domain event to trigger a task or an integration event — a domain event exists only because an aggregate changed.
 - Assume synchronous delivery.
 - Publish directly to a broker from a handler — always go through the port.
 
@@ -438,7 +441,7 @@ An integration event is a **public notification that something relevant happened
 - Consumers must be idempotent — at-least-once delivery is the default guarantee of any message broker.
 
 **Do**
-- Publish integration events from the domain event handler that reacts to the domain fact; from the command handler only when the command changes no aggregate (see 3.4).
+- Publish integration events from the domain event handler that translates the domain fact — never from a command handler (see 3.4).
 - Version integration events from day one. Even `v1` is a version.
 - Read `correlationId` from `RequestContext` (set at the entry point) and set `causationId` to the triggering domain event's `id` — neither `Command` nor `DomainEvent` carry these fields.
 
@@ -467,7 +470,7 @@ A background task is **deferred work within the same service**.
 - Handlers must be idempotent — the worker may deliver the task more than once.
 
 **Do**
-- Schedule from the domain event handler that reacts to the change; from the command handler only when the command changes no aggregate (see 3.4).
+- Schedule the task from whoever needs it: the command handler when it is part of the use case, a domain event handler when it reacts to a domain fact (see 3.4). A task is a technical mechanism, not a business fact.
 - Include `correlationId` (read from `RequestContext`) and `causationId` (the triggering domain event's `id`, when there is one) in every task.
 - Design `TaskHandler` implementations to be idempotent by task ID.
 
@@ -480,19 +483,20 @@ A background task is **deferred work within the same service**.
 ### 4.4 Decision Guide
 
 ```
-Did something meaningful happen in the domain?
-└── YES → Emit a Domain Event
+Did an aggregate change?
+└── YES → it raises a Domain Event (never invent one)
     │
     ├── Does another bounded context need to know?
-    │   └── YES → Also publish an Integration Event
-    │              (from the DomainEventHandler that reacts to it)
+    │   └── YES → a DomainEventHandler publishes an Integration Event
     │
-    └── Does work need to happen asynchronously within this service?
-        └── YES → Schedule a Background Task
-                   (from the DomainEventHandler that reacts to it)
+    └── Does asynchronous work react to that fact?
+        └── YES → a DomainEventHandler schedules a Background Task
 
-Nothing changed in an aggregate (stateless request, erasure, fan-out)?
-└── The command handler publishes the Integration Event or schedules the Task directly
+Is asynchronous work part of the use case itself (reset email, counter refresh, fan-out)?
+└── YES → the command handler schedules a Background Task
+
+Does a command handler seem to need an Integration Event?
+└── Warning sign: model the fact in the aggregate (it raises the domain event), or send nothing
 ```
 
 **Concrete examples**
@@ -514,7 +518,7 @@ Nothing changed in an aggregate (stateless request, erasure, fan-out)?
 
 **Idempotency** — at-least-once delivery is the default. Every domain event handler, integration event consumer, and task handler must handle duplicates. Use the event/task `id` as the deduplication key.
 
-**Traceability** — `correlationId` does not live on `Command` or `DomainEvent`; it is held in a service-defined `RequestContext`, set at the entry point and read when constructing `IntegrationEvent` or `BackgroundTask`. Set `causationId` to the triggering domain event's `id`. These two fields, consistently propagated, make the causal chain reconstructable.
+**Traceability** — `correlationId` does not live on `Command` or `DomainEvent`; it is held in a service-defined `RequestContext`, set at the entry point and read when constructing `IntegrationEvent` or `BackgroundTask`. Set `causationId` to the triggering domain event's `id` (a task scheduled by a command handler has none). These two fields, consistently propagated, make the causal chain reconstructable.
 
 ---
 
