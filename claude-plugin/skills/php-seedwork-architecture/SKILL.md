@@ -54,9 +54,11 @@ Wiring a command bus with `CommandBusBuilder`: the first step declared is the ou
 the outbox writes they make, run inside the transaction, before the commit. `use()` steps follow the same rule.
 
 Publishing an integration event or scheduling a background task: both go to the outbox inside the command's
-transaction. When the command changes an aggregate, the domain event handler that reacts to its domain event publishes
-or schedules; when it changes none (stateless request, erasure, fan-out), the command handler does it directly. Side
-effects outside the database always go through a task. Details: best-practices 3.4.
+transaction. Only a domain event handler publishes an integration event, translating a real domain event; a command
+handler never does (if it seems to need one, the aggregate should raise the domain event, or nothing is sent). A task
+is scheduled by whoever needs it: the command handler when it is part of the use case, a domain event handler when it
+reacts to a domain fact. Never invent a domain event to trigger either. Side effects outside the database always go
+through a task. Details: best-practices 3.4 and 4.4.
 
 Adding a domain event handler: subscribe it on the `DeferredDomainEventBus` in the composition root, the same instance
 the `DomainEventPublishingRepository` subclass publishes to.
