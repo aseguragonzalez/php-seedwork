@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,7 +29,7 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
       
 
@@ -1304,7 +1304,7 @@
 - Keep aggregates small. A large aggregate with many inner entities is almost always a sign of a missing bounded context boundary.</p>
 <p><strong>Do</strong>
 - Design the aggregate around the business invariants it must enforce.
-- Use <code>reconstitute</code> (or equivalent) static factory when loading from persistence — no events.</p>
+- Use a <code>build</code> static factory when loading from persistence — no events. Repositories store that form, so a later load doesn't carry events that were already published.</p>
 <p><strong>Don't</strong>
 - Put infrastructure or application logic inside the aggregate.
 - Let an aggregate grow to cover unrelated concepts — split it.</p>
@@ -1388,7 +1388,7 @@
 <p><strong>Key points</strong>
 - Returns <code>Maybe&lt;TResult&gt;</code> — either a result or nothing.
 - Query handlers are strictly read-only. No state changes, no command dispatching.
-- Use <strong>read repositories</strong> (ad-hoc ports defined in the application layer), not the domain repository. The domain repository loads full aggregates; queries often need projections.
+- Prefer <strong>read repositories</strong> (ad-hoc ports defined in the application layer) once a query needs a projection the aggregate doesn't give. For a single-aggregate read, depending on the domain repository and projecting in the handler is acceptable (the example's <code>GetBankAccountStatusHandler</code> does).
 - Returns DTOs (plain data objects with primitive fields) — never domain entities.</p>
 <p><strong>Do</strong>
 - Define a dedicated read port per query when the projection differs from the aggregate.
@@ -1410,7 +1410,7 @@
 - Ensure domain event handlers run inside the same transaction.</p>
 <p><strong>Don't</strong>
 - Open a transaction manually in a handler.
-- Span a transaction across multiple aggregate roots or multiple commands.</p>
+- Span a transaction across multiple commands. (Several aggregates of the same module may change in one command's transaction — e.g. through a domain event handler, see 4.1.)</p>
 <hr />
 <h3 id="34-application-ports-outbound">3.4 Application Ports (Outbound)</h3>
 <p>Two outbound ports at the application layer manage <strong>eventual side effects</strong>:</p>
@@ -1426,7 +1426,10 @@
 - Transactional atomicity is guaranteed by the outbox: either the aggregate saves and the outbox record is written, or neither happens.
 - The application layer is agnostic to the delivery mechanism (broker, worker queue, etc.).</p>
 <p><strong>Do</strong>
-- Call <code>IntegrationEventPublisher.publish</code> and <code>TaskScheduler.schedule</code> from command handlers or domain event handlers — never from the domain layer.</p>
+- Integration events and background tasks are always written to the outbox inside the command's transaction. Nothing is promoted automatically: a domain event crosses the module only when a handler explicitly translates it into an integration event. Side effects outside the database (email, external APIs) always go through a background task, so they happen only after the commit.
+- Default: when the command changes an aggregate, the domain event handler that reacts to that aggregate's domain event publishes the integration event or schedules the task.
+- When the command changes no aggregate (a stateless request such as "send a password reset email", an erasure where the aggregate is deleted, a fan-out that splits work into tasks), the command handler publishes or schedules directly.
+- Never call them from the domain layer.</p>
 <p><strong>Don't</strong>
 - Assume synchronous delivery.
 - Publish directly to a broker from a handler — always go through the port.</p>
@@ -1579,9 +1582,11 @@
 - Processed by <code>DomainEventHandler</code> implementations registered on the <code>DomainEventBus</code>.
 - Handlers run within the same transaction as the command — if the transaction rolls back, their transactional effects are rolled back.
 - The <code>DomainEventPublishingRepository</code> decorator publishes recorded events automatically after <code>save</code> to the configured <code>DomainEventBus</code>. When that bus is deferred, this means the events are buffered on <code>save</code> and the handlers execute later, after the command handler completes but before the transaction commits. Handlers are unaware of the publishing mechanism.
-- The deferred bus (<code>DeferredDomainEventBus</code>) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID — saving the same aggregate twice in one transaction does not duplicate events.</p>
+- The deferred bus (<code>DeferredDomainEventBus</code>) buffers events and dispatches them after the command handler completes but before the transaction commits. Handlers may therefore execute and still trigger rollback if they throw; keep side effects limited to transactional writes such as outbox inserts. Idempotent by event ID within one command — saving the same aggregate twice in one transaction does not duplicate events. Across commands it is the repository's job: it stores the aggregate without its events.</p>
 <p><strong>Do</strong>
-- Use domain events for intra-bounded-context reactions: updating a read model, enforcing a cross-aggregate invariant reactively, triggering a follow-up operation within the same service.</p>
+- Use domain events for intra-bounded-context reactions: updating a read model, enforcing a cross-aggregate invariant reactively, triggering a follow-up operation within the same service.
+- A domain event handler may load and change another aggregate of the same module, in the same transaction. To reach another module, publish an integration event; never change another module's aggregate.
+- With this package's <code>DeferredDomainEventBus</code>, save that aggregate through the undecorated repository: <code>publish()</code> during <code>dispatch()</code> throws <code>\LogicException</code>, so the bus doesn't dispatch the events that aggregate raises in a further round. If those events must have handlers, raise the follow-up as a background task instead.</p>
 <p><strong>Don't</strong>
 - Use domain events to notify other services or bounded contexts.
 - Perform I/O with side effects outside the transaction in a domain event handler.</p>
@@ -1620,7 +1625,7 @@
 - Schema evolution: add optional fields (backwards-compatible). Never rename, remove, or change the type of existing fields.
 - Consumers must be idempotent — at-least-once delivery is the default guarantee of any message broker.</p>
 <p><strong>Do</strong>
-- Publish integration events from domain event handlers (reacting to a domain fact).
+- Publish integration events from the domain event handler that reacts to the domain fact; from the command handler only when the command changes no aggregate (see 3.4).
 - Version integration events from day one. Even <code>v1</code> is a version.
 - Read <code>correlationId</code> from <code>RequestContext</code> (set at the entry point) and set <code>causationId</code> to the triggering domain event's <code>id</code> — neither <code>Command</code> nor <code>DomainEvent</code> carry these fields.</p>
 <p><strong>Don't</strong>
@@ -1662,7 +1667,8 @@
 - The key distinction from integration events: a background task stays within the service and is processed by a <code>TaskHandler</code> in the same codebase. No external consumer.
 - Handlers must be idempotent — the worker may deliver the task more than once.</p>
 <p><strong>Do</strong>
-- Include <code>correlationId</code> (read from <code>RequestContext</code>) and <code>causationId</code> (the triggering domain event's <code>id</code>) in every task.
+- Schedule from the domain event handler that reacts to the change; from the command handler only when the command changes no aggregate (see 3.4).
+- Include <code>correlationId</code> (read from <code>RequestContext</code>) and <code>causationId</code> (the triggering domain event's <code>id</code>, when there is one) in every task.
 - Design <code>TaskHandler</code> implementations to be idempotent by task ID.</p>
 <p><strong>Don't</strong>
 - Use background tasks to communicate with other services — that is an integration event.
@@ -1674,11 +1680,14 @@
     │
     ├── Does another bounded context need to know?
     │   └── YES → Also publish an Integration Event
-    │              (from a DomainEventHandler)
+    │              (from the DomainEventHandler that reacts to it)
     │
     └── Does work need to happen asynchronously within this service?
         └── YES → Schedule a Background Task
-                   (from a DomainEventHandler)
+                   (from the DomainEventHandler that reacts to it)
+
+Nothing changed in an aggregate (stateless request, erasure, fan-out)?
+└── The command handler publishes the Integration Event or schedules the Task directly
 </code></pre></div>
 <p><strong>Concrete examples</strong></p>
 <table>
@@ -1785,10 +1794,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="https://unpkg.com/mermaid@11/dist/mermaid.esm.min.mjs" type="module"></script>
       

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\ValueObjects;
 
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\NegativeBalance;
 use SeedWork\Domain\ValueObject;
 
 final readonly class AccountBalance extends ValueObject
@@ -33,7 +33,7 @@ final readonly class AccountBalance extends ValueObject
     protected function validate(): void
     {
         if ($this->amount < 0) {
-            throw new BankAccountException('Balance cannot be negative');
+            throw new NegativeBalance($this->amount);
         }
     }
 }

@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,7 +29,7 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
       
 
@@ -829,8 +829,10 @@
 <p>Requires <strong>PHP 8.4</strong> or later.</p>
 <hr />
 <h2 id="1-creating-a-value-object">1. Creating a Value Object</h2>
-<p>Value objects are immutable and equal by value, not identity. Extend <code>ValueObject</code>, add <code>readonly</code> properties, and implement <code>equals()</code> and <code>validate()</code>.</p>
+<p>Value objects are immutable and equal by value, not identity. Extend <code>ValueObject</code> (the subclass must be <code>readonly</code>, like the base), add properties, and implement <code>equals()</code> and <code>validate()</code>. The base constructor calls <code>validate()</code>, so promote the fields before calling <code>parent::__construct()</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="x">use SeedWork\Domain\ValueObject;</span>
+
+<span class="x">final class InvalidAmount extends \DomainException {}</span>
 
 <span class="x">final readonly class Money extends ValueObject</span>
 <span class="x">{</span>
@@ -851,7 +853,7 @@
 <span class="x">    protected function validate(): void</span>
 <span class="x">    {</span>
 <span class="x">        if ($this-&gt;amount &lt;= 0) {</span>
-<span class="x">            throw new \DomainException('Amount must be greater than 0');</span>
+<span class="x">            throw new InvalidAmount('Amount must be greater than 0');</span>
 <span class="x">        }</span>
 <span class="x">    }</span>
 <span class="x">}</span>
@@ -888,6 +890,7 @@
 <span class="x">}</span>
 </code></pre></div>
 <p>Key rules:
+- One named <code>\DomainException</code> subclass per rule, one class per file (shown together here for brevity). The command bus turns it into a failed <code>Result</code> whose code is the class name in snake_case (<code>invalid_amount</code>).
 - Name events in past tense (<code>MoneyDeposited</code>, not <code>DepositMoney</code>).
 - Use UTC for <code>occurredAt</code>.
 - <code>equals()</code> is inherited and compares by string <code>id</code>.</p>
@@ -896,6 +899,9 @@
 <p>Aggregates enforce invariants and raise domain events. Extend <code>AggregateRoot</code>, keep state immutable (return a new instance from every state-change method), and record events by passing them to the constructor.</p>
 <div class="highlight"><pre><span></span><code><span class="x">use SeedWork\Domain\AggregateRoot;</span>
 
+<span class="x">/**</span>
+<span class="x"> * @extends AggregateRoot&lt;BankAccountId&gt;</span>
+<span class="x"> */</span>
 <span class="x">final readonly class BankAccount extends AggregateRoot</span>
 <span class="x">{</span>
 <span class="x">    private function __construct(</span>
@@ -908,7 +914,13 @@
 
 <span class="x">    public static function open(BankAccountId $id, int $initialBalance = 0): self</span>
 <span class="x">    {</span>
-<span class="x">        return new self($id, $initialBalance, [AccountOpened::create($id, $initialBalance)]);</span>
+<span class="x">        return new self($id, $initialBalance, [AccountOpened::create($id-&gt;value, $initialBalance)]);</span>
+<span class="x">    }</span>
+
+<span class="x">    // Rebuilds the aggregate from persisted state: no events.</span>
+<span class="x">    public static function build(BankAccountId $id, int $balance): self</span>
+<span class="x">    {</span>
+<span class="x">        return new self($id, $balance);</span>
 <span class="x">    }</span>
 
 <span class="x">    public function deposit(int $amount): self</span>
@@ -925,6 +937,7 @@
 <span class="x">    protected function validate(): void {}</span>
 <span class="x">}</span>
 </code></pre></div>
+<p>A repository stores the aggregate without its pending events (for example through <code>build()</code>); otherwise the next command that loads it publishes them again.</p>
 <hr />
 <h2 id="4-defining-the-repository-interface">4. Defining the Repository (interface)</h2>
 <p>Repositories belong to the domain layer. Define an interface per aggregate that extends <code>Repository&lt;TId, T&gt;</code>. Implementations live in the infrastructure layer.</p>
@@ -974,18 +987,20 @@
 <div class="highlight"><pre><span></span><code><span class="x">use SeedWork\Application\Command;</span>
 <span class="x">use SeedWork\Application\CommandHandler;</span>
 
-<span class="x">final readonly class DepositMoneyCommandHandler implements CommandHandler</span>
+<span class="x">final readonly class DepositMoneyHandler implements CommandHandler</span>
 <span class="x">{</span>
 <span class="x">    public function __construct(</span>
-<span class="x">        private Repository $repository,</span>
+<span class="x">        private BankAccountRepository $repository,</span>
 <span class="x">    ) {}</span>
 
+<span class="x">    /**</span>
+<span class="x">     * @param DepositMoneyCommand $command</span>
+<span class="x">     */</span>
 <span class="x">    public function handle(Command $command): void</span>
 <span class="x">    {</span>
-<span class="x">        /** @var DepositMoneyCommand $command */</span>
 <span class="x">        $accountId = BankAccountId::fromString($command-&gt;accountId);</span>
 <span class="x">        $account = $this-&gt;repository-&gt;findById($accountId)</span>
-<span class="x">            ?? throw new \DomainException("BankAccount '{$accountId}' not found");</span>
+<span class="x">            ?? throw new BankAccountNotFound($accountId);</span>
 
 <span class="x">        $updated = $account-&gt;deposit($command-&gt;amount);</span>
 <span class="x">        $this-&gt;repository-&gt;save($updated);</span>
@@ -1018,13 +1033,15 @@
 <span class="x">use SeedWork\Application\Query;</span>
 <span class="x">use SeedWork\Application\QueryHandler;</span>
 
-<span class="x">final readonly class GetAccountBalanceQueryHandler implements QueryHandler</span>
+<span class="x">final readonly class GetAccountBalanceHandler implements QueryHandler</span>
 <span class="x">{</span>
 <span class="x">    public function __construct(private BankAccountRepository $repository) {}</span>
 
+<span class="x">    /**</span>
+<span class="x">     * @param GetAccountBalanceQuery $query</span>
+<span class="x">     */</span>
 <span class="x">    public function handle(Query $query): Maybe</span>
 <span class="x">    {</span>
-<span class="x">        /** @var GetAccountBalanceQuery $query */</span>
 <span class="x">        $account = $this-&gt;repository-&gt;findById(BankAccountId::fromString($query-&gt;accountId));</span>
 <span class="x">        if ($account === null) {</span>
 <span class="x">            return Maybe::nothing();</span>
@@ -1035,7 +1052,7 @@
 </code></pre></div>
 <hr />
 <h2 id="7-wiring-the-bus-with-commandbusbuilder">7. Wiring the Bus with CommandBusBuilder</h2>
-<p>Use <code>CommandBusBuilder</code> to compose a <code>CommandBus</code> pipeline without any DI container (no PSR-11). Decorators are applied outermost-first: validation runs before the transaction, which runs before event coordination.</p>
+<p>Use <code>CommandBusBuilder</code> to compose a <code>CommandBus</code> pipeline without any DI container (no PSR-11). The first step declared is the outermost decorator: the transaction wraps event coordination, so domain event handlers run before the commit. Commands validate themselves when constructed, before they reach the bus.</p>
 <div class="highlight"><pre><span></span><code><span class="x">use SeedWork\Infrastructure\CommandBusBuilder;</span>
 <span class="x">use SeedWork\Infrastructure\DeferredDomainEventBus;</span>
 <span class="x">use SeedWork\Infrastructure\RegistryCommandBus;</span>
@@ -1043,7 +1060,7 @@
 <span class="x">$domainEventBus = new DeferredDomainEventBus();</span>
 
 <span class="x">$registry = new RegistryCommandBus();</span>
-<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));</span>
+<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));</span>
 
 <span class="x">$commandBus = (new CommandBusBuilder($registry))</span>
 <span class="x">    -&gt;withTransaction($unitOfWork)                 // wraps in DB transaction</span>
@@ -1063,7 +1080,7 @@
 <div class="highlight"><pre><span></span><code>TransactionalCommandBus → DomainEventCoordinatorCommandBus → RegistryCommandBus
 </code></pre></div></p>
 <blockquote>
-<p><strong>Note:</strong> <code>withTransaction()</code> requires a <code>UnitOfWork</code> implementation (e.g. a Doctrine wrapper). Omit it when there is no database transaction boundary (e.g. in tests).</p>
+<p><strong>Note:</strong> <code>withTransaction()</code> requires a <code>UnitOfWork</code> implementation (e.g. one over a Doctrine DBAL connection's <code>beginTransaction()</code> / <code>commit()</code> / <code>rollBack()</code>). Omit it when there is no database transaction boundary (e.g. in tests). Don't omit <code>withDomainEventCoordination()</code>: without it nothing dispatches the buffered events and the handlers never run.</p>
 </blockquote>
 <hr />
 <h2 id="8-publishing-domain-events-with-domaineventpublishingrepository">8. Publishing Domain Events with DomainEventPublishingRepository</h2>
@@ -1096,7 +1113,7 @@
 <span class="x">// Typed wrapper — satisfies BankAccountRepository, publishes events after save()</span>
 <span class="x">$publishingRepository = new PublishingBankAccountRepository($repository, $domainEventBus);</span>
 </code></pre></div>
-<p><code>DeferredDomainEventBus</code> buffers events keyed by <code>event.id</code> (idempotent). The <code>DomainEventCoordinatorCommandBus</code> calls <code>dispatch()</code> on success or <code>discard()</code> on failure/exception.</p>
+<p><code>DeferredDomainEventBus</code> buffers events keyed by <code>event.id</code> (idempotent). The <code>DomainEventCoordinatorCommandBus</code> calls <code>dispatch()</code> on success or <code>discard()</code> on failure/exception. The buffer is state of the bus instance: build the bus (and everything that holds it) once per request, never as a singleton shared by a long-running worker.</p>
 <hr />
 <h2 id="9-running-it">9. Running it</h2>
 <p>A minimal composition root that ties everything together:</p>
@@ -1114,15 +1131,17 @@
 <span class="x">$publishingRepo = new PublishingBankAccountRepository($repository, $domainEventBus);</span>
 
 <span class="x">$registry = new RegistryCommandBus();</span>
-<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepo));</span>
+<span class="x">$registry-&gt;register(OpenAccountCommand::class, new OpenAccountHandler($publishingRepo));</span>
+<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepo));</span>
 
 <span class="x">$commandBus = (new CommandBusBuilder($registry))</span>
 <span class="x">    -&gt;withDomainEventCoordination($domainEventBus)</span>
 <span class="x">    -&gt;build();</span>
 
-<span class="x">$result = $commandBus-&gt;dispatch(new DepositMoneyCommand($accountId, 100, 'USD'));</span>
+<span class="x">$result = $commandBus-&gt;dispatch(new OpenAccountCommand('USD'));</span>
+<span class="x">// AccountOpenedDomainEventHandler ran; $integrationPub-&gt;published() holds its integration event.</span>
 </code></pre></div>
-<p>See the full <a href="examples/BankAccount/">BankAccount example</a> for a complete working implementation including queries, transfers, and a composition root.</p>
+<p>See the full <a href="examples/BankAccount/">BankAccount example</a> for a complete working implementation including queries, transfers, a unit of work, an integration event, a background task and a composition root (<code>CompositionRoot.php</code>).</p>
 
 
 
@@ -1178,10 +1197,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="https://unpkg.com/mermaid@11/dist/mermaid.esm.min.mjs" type="module"></script>
       

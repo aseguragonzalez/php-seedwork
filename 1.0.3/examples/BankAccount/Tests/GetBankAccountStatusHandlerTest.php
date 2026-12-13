@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\GetBankAccountStatus\BankAccountStatusResult;
+use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusHandler;
 use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQuery;
-use Examples\BankAccount\Application\GetBankAccountStatus\GetBankAccountStatusQueryHandler;
 use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 use Examples\BankAccount\Infrastructure\Repositories\InMemoryBankAccountRepository;
 use PHPUnit\Framework\TestCase;
+use SeedWork\Application\ValidationErrors;
 use SeedWork\Infrastructure\QueryBusBuilder;
 use SeedWork\Infrastructure\RegistryQueryBus;
 
@@ -31,7 +32,7 @@ final class GetBankAccountStatusHandlerTest extends TestCase
         $registry = new RegistryQueryBus();
         $registry->register(
             GetBankAccountStatusQuery::class,
-            new GetBankAccountStatusQueryHandler($repository)
+            new GetBankAccountStatusHandler($repository)
         );
         $bus = (new QueryBusBuilder($registry))->build();
 
@@ -52,12 +53,19 @@ final class GetBankAccountStatusHandlerTest extends TestCase
         $registry = new RegistryQueryBus();
         $registry->register(
             GetBankAccountStatusQuery::class,
-            new GetBankAccountStatusQueryHandler($repository)
+            new GetBankAccountStatusHandler($repository)
         );
         $bus = (new QueryBusBuilder($registry))->build();
 
         $maybe = $bus->ask(new GetBankAccountStatusQuery('acc-nonexistent.0'));
 
         $this->assertFalse($maybe->hasValue());
+    }
+
+    public function testMalformedAccountIdFailsValidationOnInstantiation(): void
+    {
+        $this->expectException(ValidationErrors::class);
+
+        new GetBankAccountStatusQuery('not-an-account-id');
     }
 }

@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,7 +29,7 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
       
 
@@ -952,17 +952,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#inmemoryrepository-seedworkinfrastructureinmemoryrepository" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InMemoryRepository (SeedWork\Infrastructure\InMemoryRepository)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#integrationeventoutboxrecord-integrationeventoutboxrepository" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -978,17 +967,6 @@
     <span class="md-ellipsis">
       
         OutboxIntegrationEventPublisher (SeedWork\Infrastructure\OutboxIntegrationEventPublisher)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#inmemoryintegrationeventpublisher-seedworkinfrastructureinmemoryintegrationeventpublisher" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InMemoryIntegrationEventPublisher (SeedWork\Infrastructure\InMemoryIntegrationEventPublisher)
       
     </span>
   </a>
@@ -1017,19 +995,19 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#inmemorytaskscheduler-seedworkinfrastructureinmemorytaskscheduler" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-seedworktesting" class="md-nav__link">
     <span class="md-ellipsis">
       
-        InMemoryTaskScheduler (SeedWork\Infrastructure\InMemoryTaskScheduler)
+        Testing (SeedWork\Testing)
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1537,17 +1515,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#inmemoryrepository-seedworkinfrastructureinmemoryrepository" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InMemoryRepository (SeedWork\Infrastructure\InMemoryRepository)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#integrationeventoutboxrecord-integrationeventoutboxrepository" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1563,17 +1530,6 @@
     <span class="md-ellipsis">
       
         OutboxIntegrationEventPublisher (SeedWork\Infrastructure\OutboxIntegrationEventPublisher)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#inmemoryintegrationeventpublisher-seedworkinfrastructureinmemoryintegrationeventpublisher" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        InMemoryIntegrationEventPublisher (SeedWork\Infrastructure\InMemoryIntegrationEventPublisher)
       
     </span>
   </a>
@@ -1602,19 +1558,19 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#inmemorytaskscheduler-seedworkinfrastructureinmemorytaskscheduler" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-seedworktesting" class="md-nav__link">
     <span class="md-ellipsis">
       
-        InMemoryTaskScheduler (SeedWork\Infrastructure\InMemoryTaskScheduler)
+        Testing (SeedWork\Testing)
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1650,31 +1606,35 @@
 
 
 <h1 id="component-reference">Component Reference</h1>
-<p>All components live under the <code>SeedWork\</code> namespace (Domain, Application, Infrastructure).</p>
+<p>All components live under the <code>SeedWork\</code> namespace (Domain, Application, Infrastructure, and Testing for test doubles).</p>
+<p>The abstract base classes (<code>AggregateRoot</code>, <code>Entity</code>, <code>ValueObject</code>, <code>DomainEvent</code>, <code>Command</code>, <code>Query</code>,
+<code>IntegrationEvent</code>, <code>BackgroundTask</code>) are <code>readonly</code> classes, so every subclass must be declared <code>readonly</code> too
+(PHP rejects a non-readonly class extending a readonly one).</p>
 <h2 id="domain-layer">Domain layer</h2>
 <h3 id="aggregateroot-seedworkdomainaggregateroot">AggregateRoot (<code>SeedWork\Domain\AggregateRoot</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Root of an aggregate; single entry point for changes; records domain events.</li>
-<li><strong>Usage:</strong> Extend with your aggregate. Implement <code>validate()</code>. State changes return a new instance and append events. Provide static factory methods (<code>create()</code>, <code>build()</code>). Annotate with <code>@extends AggregateRoot&lt;YourIdType&gt;</code>.</li>
+<li><strong>Usage:</strong> Extend with your aggregate. Implement <code>validate()</code>; the base constructor calls it, so assign (or promote) the subclass's fields before calling <code>parent::__construct($id, $domainEvents)</code>. State changes return a new instance and append events. Provide static factory methods: <code>create()</code> records the creation event, <code>build()</code> rebuilds from persisted state with no events. Annotate with <code>@extends AggregateRoot&lt;YourIdType&gt;</code>.</li>
+<li><strong>Not an <code>Entity</code>:</strong> <code>AggregateRoot</code> does not extend <code>Entity</code>; both are separate bases with the same identity-based <code>equals()</code>.</li>
 <li><strong>Key methods:</strong> <code>equals(AggregateRoot $other): bool</code>, <code>getDomainEvents(): array</code>.</li>
 <li><strong><code>$id</code> type:</strong> unconstrained (<code>@template TId</code>) — use any type your bounded context prefers: plain <code>string</code>, <code>int</code>, a UUID library type, or a lightweight custom value object.</li>
 </ul>
 <h3 id="entity-seedworkdomainentity">Entity (<code>SeedWork\Domain\Entity</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Base for DDD entities. Identity over attributes; equality by ID.</li>
-<li><strong>Usage:</strong> Extend per entity type; implement <code>validate()</code>. Annotate with <code>@extends Entity&lt;YourIdType&gt;</code>.</li>
-<li><strong>Key methods:</strong> <code>equals(Entity $other): bool</code>, <code>validate(): void</code>.</li>
+<li><strong>Usage:</strong> Extend per entity type; implement <code>validate()</code> (protected, called by the base constructor). Annotate with <code>@extends Entity&lt;YourIdType&gt;</code>.</li>
+<li><strong>Key methods:</strong> <code>equals(Entity $other): bool</code>.</li>
 <li><strong><code>$id</code> type:</strong> unconstrained (<code>@template TId</code>) — same freedom as <code>AggregateRoot</code>.</li>
 </ul>
 <h3 id="valueobject-seedworkdomainvalueobject">ValueObject (<code>SeedWork\Domain\ValueObject</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Immutable object defined by attributes; equality by value.</li>
-<li><strong>Usage:</strong> Extend; keep readonly and immutable. Implement <code>equals()</code> and <code>validate()</code>.</li>
+<li><strong>Usage:</strong> Extend; keep readonly and immutable. Implement <code>equals(ValueObject $other): bool</code> and <code>validate()</code> (protected, called by the base constructor via <code>parent::__construct()</code>).</li>
 </ul>
 <h3 id="domainevent-seedworkdomaindomainevent">DomainEvent (<code>SeedWork\Domain\DomainEvent</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Immutable record of something that happened (past tense, e.g. <code>MoneyDeposited</code>). Carries a string id, the aggregate id that raised it, and a timestamp; event-specific facts are readonly properties of the subclass.</li>
-<li><strong>Usage:</strong> Extend; add your own readonly properties for domain-specific data. Use a static factory (e.g. <code>create()</code>). The parent constructor requires three arguments in order: <code>$id</code> (unique string, e.g. a UUID), <code>$aggregateId</code> (identity of the raising aggregate), and <code>$occurredAt</code> (defaults to UTC now). Both <code>$id</code> and <code>$aggregateId</code> must be non-empty strings.</li>
+<li><strong>Usage:</strong> Extend; add your own readonly properties for domain-specific data. Use a static factory (e.g. <code>create()</code>). The parent constructor requires three arguments in order: <code>$id</code> (unique string, e.g. a UUID), <code>$aggregateId</code> (identity of the raising aggregate), and <code>$occurredAt</code> (defaults to UTC now). Both <code>$id</code> and <code>$aggregateId</code> must be non-empty strings (<code>\InvalidArgumentException</code> otherwise).</li>
 <li><strong>Key methods:</strong> <code>equals(DomainEvent $other): bool</code> (by string id).</li>
 </ul>
 <h3 id="repository-seedworkdomainrepository">Repository (<code>SeedWork\Domain\Repository</code>)</h3>
@@ -1689,14 +1649,14 @@
 </ul>
 <h3 id="exceptions">Exceptions</h3>
 <ul>
-<li><strong>DomainException</strong> (PHP stdlib <code>\DomainException</code>): Base for domain errors. Extend to define concrete exceptions in your bounded context. No seedwork wrapper — consumers extend the stdlib class directly.</li>
+<li><strong>DomainException</strong> (PHP stdlib <code>\DomainException</code>): Base for domain errors. Extend to define concrete exceptions in your bounded context, one class (and file) per rule. No seedwork wrapper — consumers extend the stdlib class directly. <code>RegistryCommandBus</code> turns any <code>\DomainException</code> thrown during <code>handle()</code> into <code>Result::failed()</code> with the short class name in snake_case as the code (<code>InsufficientFunds</code> → <code>insufficient_funds</code>).</li>
 </ul>
 <hr />
 <h2 id="application-layer">Application layer</h2>
 <h3 id="command-seedworkapplicationcommand">Command (<code>SeedWork\Application\Command</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Immutable DTO for a write use case. One class per use case.</li>
-<li><strong>Usage:</strong> Extend; call <code>parent::__construct()</code> so validation runs at instantiation. Override <code>validate(): void</code> to enforce field-level preconditions (no-op by default). An invalid command cannot be constructed — <code>ValidationErrors</code> is thrown immediately.</li>
+<li><strong>Usage:</strong> Extend; call <code>parent::__construct()</code> so validation runs at instantiation. Override the public <code>validate(): void</code> (no-op by default) and throw <code>ValidationErrors</code> from it; the command then cannot be constructed.</li>
 </ul>
 <h3 id="commandbus-seedworkapplicationcommandbus">CommandBus (<code>SeedWork\Application\CommandBus</code>)</h3>
 <ul>
@@ -1706,7 +1666,7 @@
 <h3 id="commandhandler-seedworkapplicationcommandhandler">CommandHandler (<code>SeedWork\Application\CommandHandler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Use case for a write. One handler per command.</li>
-<li><strong>Usage:</strong> Implement <code>handle(Command $command): void</code>. Orchestration only; no return value.</li>
+<li><strong>Usage:</strong> Implement <code>handle(Command $command): void</code>; narrow the command with a <code>@param XCommand $command</code> docblock (PHP forbids narrowing the parameter type). Orchestration only; no return value.</li>
 </ul>
 <h3 id="result-seedworkapplicationresult">Result (<code>SeedWork\Application\Result</code>)</h3>
 <ul>
@@ -1722,7 +1682,7 @@
 <h3 id="query-seedworkapplicationquery">Query (<code>SeedWork\Application\Query</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Immutable DTO for a read use case. No side effects.</li>
-<li><strong>Usage:</strong> Extend; call <code>parent::__construct()</code> so validation runs at instantiation. Override <code>validate(): void</code> to enforce field-level preconditions (no-op by default). An invalid query cannot be constructed — <code>ValidationErrors</code> is thrown immediately.</li>
+<li><strong>Usage:</strong> Extend; call <code>parent::__construct()</code> so validation runs at instantiation. Override the public <code>validate(): void</code> (no-op by default) and throw <code>ValidationErrors</code> from it; the query then cannot be constructed. The query bus maps no exception to a result, so reject malformed input here rather than in the handler.</li>
 </ul>
 <h3 id="querybus-seedworkapplicationquerybus">QueryBus (<code>SeedWork\Application\QueryBus</code>)</h3>
 <ul>
@@ -1732,7 +1692,7 @@
 <h3 id="queryhandler-seedworkapplicationqueryhandler">QueryHandler (<code>SeedWork\Application\QueryHandler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Use case for a read. Returns <code>Maybe</code> wrapping the result DTO.</li>
-<li><strong>Usage:</strong> Implement <code>handle(Query $query): Maybe</code>. Read-only.</li>
+<li><strong>Usage:</strong> Implement <code>handle(Query $query): Maybe</code>; narrow with <code>@param XQuery $query</code>. Read-only.</li>
 </ul>
 <h3 id="maybe-seedworkapplicationmaybe">Maybe (<code>SeedWork\Application\Maybe</code>)</h3>
 <ul>
@@ -1758,12 +1718,13 @@
 <h3 id="domaineventhandler-seedworkapplicationdomaineventhandler">DomainEventHandler (<code>SeedWork\Application\DomainEventHandler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> React to one event type. Registered via <code>subscribe($eventType, $handler)</code>.</li>
-<li><strong>Usage:</strong> Implement <code>handle(DomainEvent $event): void</code>. One concern per handler; idempotent.</li>
+<li><strong>Usage:</strong> Implement <code>handle(DomainEvent $event): void</code>; narrow with <code>@param XEvent $event</code>. One concern per handler; idempotent.</li>
 </ul>
 <h3 id="integrationevent-seedworkapplicationintegrationevent">IntegrationEvent (<code>SeedWork\Application\IntegrationEvent</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Contract for events published to external systems (eventual consistency via outbox).</li>
-<li><strong>Properties:</strong> <code>id</code>, <code>type</code>, <code>version</code>, <code>aggregateId</code>, <code>occurredAt</code>, <code>payload</code>, <code>correlationId</code>, <code>causationId?</code>, <code>metadata?</code>.</li>
+<li><strong>Constructor:</strong> <code>(string $type, string $version, string $aggregateId, array $payload, string $correlationId, string $id = '', DateTimeImmutable $occurredAt = now UTC, ?string $causationId = null, ?array $metadata = null)</code>. An empty <code>$id</code> becomes <code>'evt-'.uniqid('', true)</code>.</li>
+<li><strong>Properties:</strong> <code>id</code>, <code>type</code>, <code>version</code>, <code>aggregateId</code>, <code>occurredAt</code>, <code>payload</code>, <code>correlationId</code>, <code>causationId</code>, <code>metadata</code>.</li>
 <li><strong>Generics:</strong> <code>@template TPayload of array&lt;string, mixed&gt; = array&lt;string, mixed&gt;</code>. Subclasses narrow
   <code>payload</code>'s shape via <code>@extends IntegrationEvent&lt;array{...}&gt;</code> for PHPStan; this is a static-analysis
   aid only — see <code>AccountOpenedIntegrationEvent</code> in the fixture. Runtime type stays <code>array&lt;string, mixed&gt;</code>.</li>
@@ -1771,17 +1732,18 @@
 <h3 id="integrationeventpublisher-seedworkapplicationintegrationeventpublisher">IntegrationEventPublisher (<code>SeedWork\Application\IntegrationEventPublisher</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Port to publish integration events. Implemented in Infrastructure (outbox or in-memory spy).</li>
-<li><strong>Methods:</strong> <code>publish(array $events): void</code>.</li>
+<li><strong>Methods:</strong> <code>publish(IntegrationEvent $event): void</code> (one event per call).</li>
 </ul>
 <h3 id="integrationeventhandler-seedworkapplicationintegrationeventhandler">IntegrationEventHandler (<code>SeedWork\Application\IntegrationEventHandler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Handler for incoming integration events (entry-point in the subscriber service).</li>
-<li><strong>Usage:</strong> Implement <code>handle(IntegrationEvent $event): void</code>. One handler per event type.</li>
+<li><strong>Usage:</strong> Implement <code>handle(IntegrationEvent $event): void</code>; narrow with <code>@param</code>. One handler per event type.</li>
 </ul>
 <h3 id="backgroundtask-seedworkapplicationbackgroundtask">BackgroundTask (<code>SeedWork\Application\BackgroundTask</code>)</h3>
 <ul>
 <li><strong>Role:</strong> DTO representing a background task to be scheduled for async execution.</li>
-<li><strong>Properties:</strong> <code>id</code>, <code>type</code>, <code>payload</code>, <code>correlationId</code>, <code>causationId?</code>, <code>metadata?</code>.</li>
+<li><strong>Constructor:</strong> <code>(string $id, string $type, array $payload, string $correlationId, ?string $causationId = null, ?array $metadata = null)</code> (public; no id is generated).</li>
+<li><strong>Properties:</strong> <code>id</code>, <code>type</code>, <code>payload</code>, <code>correlationId</code>, <code>causationId</code>, <code>metadata</code>.</li>
 <li><strong>Generics:</strong> <code>@template TPayload of array&lt;string, mixed&gt; = array&lt;string, mixed&gt;</code>. Subclasses narrow
   <code>payload</code>'s shape via <code>@extends BackgroundTask&lt;array{...}&gt;</code> for PHPStan; this is a static-analysis
   aid only — the runtime type stays <code>array&lt;string, mixed&gt;</code>.</li>
@@ -1794,35 +1756,39 @@
 <h3 id="taskhandler-seedworkapplicationtaskhandler">TaskHandler (<code>SeedWork\Application\TaskHandler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Handler for a specific background task type.</li>
-<li><strong>Usage:</strong> Implement <code>handle(BackgroundTask $task): void</code>. Registered by type in <code>InMemoryTaskScheduler</code>.</li>
+<li><strong>Usage:</strong> Implement <code>handle(BackgroundTask $task): void</code>; narrow with <code>@param</code>. The worker routes tasks to handlers by <code>type</code>.</li>
 </ul>
 <h3 id="validationerrordetail-validationerrors-seedworkapplicationvalidationerrordetail-seedworkapplicationvalidationerrors">ValidationErrorDetail / ValidationErrors (<code>SeedWork\Application\ValidationErrorDetail</code>, <code>SeedWork\Application\ValidationErrors</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Structured validation errors thrown by <code>validate()</code> in Command/Query.</li>
+<li><strong>Shape:</strong> <code>ValidationErrors</code> extends <code>\Exception</code> with <code>public readonly array $errors</code> (<code>array&lt;ValidationErrorDetail&gt;</code>); <code>ValidationErrorDetail</code> has <code>string $code</code> and <code>string $message</code>.</li>
+<li>Thrown before the bus runs, so it never becomes a <code>Result</code>; the entry point handles it.</li>
 </ul>
 <hr />
 <h2 id="infrastructure-layer">Infrastructure layer</h2>
 <h3 id="registrycommandbus-seedworkinfrastructureregistrycommandbus">RegistryCommandBus (<code>SeedWork\Infrastructure\RegistryCommandBus</code>)</h3>
 <ul>
 <li><strong>Role:</strong> In-process implementation of <code>CommandBus</code>. Resolves handler by <code>$command::class</code>.</li>
-<li><strong>Usage:</strong> <code>register($commandFqcn, $handler)</code>, then <code>dispatch($command)</code>.</li>
+<li><strong>Usage:</strong> <code>register($commandFqcn, $handler)</code>, then <code>dispatch($command)</code>. One handler per class; matching is on the exact class.</li>
+<li><strong>Behaviour:</strong> <code>\DomainException</code> from <code>handle()</code> → <code>Result::failed([new ResultError(&lt;snake_case short class name&gt;, &lt;message&gt;)])</code>. Any other exception propagates. No handler registered → <code>\LogicException</code>.</li>
 </ul>
 <h3 id="registryquerybus-seedworkinfrastructureregistryquerybus">RegistryQueryBus (<code>SeedWork\Infrastructure\RegistryQueryBus</code>)</h3>
 <ul>
 <li><strong>Role:</strong> In-process implementation of <code>QueryBus</code>. Resolves handler by <code>$query::class</code>.</li>
-<li><strong>Usage:</strong> <code>register($queryFqcn, $handler)</code>, then <code>ask($query)</code>.</li>
+<li><strong>Usage:</strong> <code>register($queryFqcn, $handler)</code>, then <code>ask($query)</code>. Catches nothing: a <code>\DomainException</code> from the handler reaches the caller. No handler registered → <code>\LogicException</code>.</li>
 </ul>
 <h3 id="commandbusbuilder-seedworkinfrastructurecommandbusbuilder">CommandBusBuilder (<code>SeedWork\Infrastructure\CommandBusBuilder</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Fluent builder for composing a <code>CommandBus</code> decorator pipeline.</li>
-<li><strong>Usage:</strong> <code>new CommandBusBuilder($registry)</code>, then chain <code>withTransaction($uow)</code>, <code>withDomainEventCoordination($eventBus)</code>, <code>use($closure)</code>, then <code>build()</code>. The first step added becomes the outermost decorator.</li>
-<li><strong>Methods:</strong> <code>registry(): RegistryCommandBus</code>, <code>build(): CommandBus</code>.</li>
+<li><strong>Usage:</strong> <code>new CommandBusBuilder($registry)</code>, then chain <code>withTransaction($uow)</code>, <code>withDomainEventCoordination($eventBus)</code>, <code>use($closure)</code>, then <code>build()</code>. The first step added becomes the outermost decorator, so declare <code>withTransaction()</code> before <code>withDomainEventCoordination()</code>: domain event handlers then run inside the transaction.</li>
+<li><strong>Methods:</strong> <code>registry(): RegistryCommandBus</code>, <code>withTransaction(UnitOfWork): self</code>, <code>withDomainEventCoordination(DomainEventBus): self</code>, <code>use(\Closure(CommandBus): CommandBus): self</code>, <code>build(): CommandBus</code>.</li>
+<li>Without <code>withDomainEventCoordination()</code> nothing calls <code>dispatch()</code> on the domain event bus: handlers never run and events stay buffered.</li>
 </ul>
 <h3 id="querybusbuilder-seedworkinfrastructurequerybusbuilder">QueryBusBuilder (<code>SeedWork\Infrastructure\QueryBusBuilder</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Fluent builder for composing a <code>QueryBus</code> decorator pipeline.</li>
 <li><strong>Usage:</strong> <code>new QueryBusBuilder($registry)</code>, then chain <code>use($closure)</code>, then <code>build()</code>.</li>
-<li><strong>Methods:</strong> <code>registry(): RegistryQueryBus</code>, <code>build(): QueryBus</code>.</li>
+<li><strong>Methods:</strong> <code>registry(): RegistryQueryBus</code>, <code>use(\Closure(QueryBus): QueryBus): self</code>, <code>build(): QueryBus</code>.</li>
 </ul>
 <h3 id="transactionalcommandbus-seedworkinfrastructuretransactionalcommandbus">TransactionalCommandBus (<code>SeedWork\Infrastructure\TransactionalCommandBus</code>)</h3>
 <ul>
@@ -1844,12 +1810,13 @@
 <ul>
 <li><strong>Role:</strong> Buffers domain events on <code>publish()</code>; dispatches them synchronously to subscribed handlers on <code>dispatch()</code>. Buffer is keyed by <code>event.id</code> (idempotent per-transaction).</li>
 <li><strong>Usage:</strong> Subscribe handlers with <code>subscribe($eventFqcn, $handler)</code>. Pair with <code>DomainEventCoordinatorCommandBus</code> for automatic lifecycle management.</li>
-<li><strong>Reentrancy guard:</strong> <code>publish()</code>, <code>dispatch()</code>, and <code>discard()</code> each throw <code>\LogicException</code> if called while a <code>dispatch()</code> on the same instance is already in progress — e.g. a handler that, directly or indirectly, triggers another command dispatch that reaches the same bus instance before the outer <code>dispatch()</code> returns. This protects the single shared pending buffer from being read, cleared, or repopulated mid-iteration by a nested call. Sequential (non-nested) calls are unaffected; only genuine reentrancy is rejected.</li>
+<li><strong>Routing:</strong> by the event's exact class (<code>$event::class</code>); a handler subscribed to a parent class receives nothing.</li>
+<li><strong>Reentrancy guard:</strong> <code>publish()</code>, <code>dispatch()</code>, and <code>discard()</code> each throw <code>\LogicException</code> if called while a <code>dispatch()</code> on the same instance is already in progress — e.g. a handler that saves an aggregate through a <code>DomainEventPublishingRepository</code> over this bus, or that dispatches another command reaching it, before the outer <code>dispatch()</code> returns. This protects the single shared pending buffer from being read, cleared, or repopulated mid-iteration by a nested call. Sequential (non-nested) calls are unaffected; only genuine reentrancy is rejected.</li>
 <li><strong>Scoping:</strong> Instantiate per request/fiber, never as a container singleton, under async PHP runtimes (Swoole, OpenSwoole, RoadRunner, FrankenPHP worker mode, ReactPHP, AMPHP, native Fibers) — see "DomainEventBus Wiring" in <code>docs/coding-standards.md</code> for why.</li>
 </ul>
 <h3 id="domaineventpublishingrepository-seedworkinfrastructuredomaineventpublishingrepository">DomainEventPublishingRepository (<code>SeedWork\Infrastructure\DomainEventPublishingRepository</code>)</h3>
 <ul>
-<li><strong>Role:</strong> Repository decorator that publishes <code>$aggregate-&gt;getDomainEvents()</code> via <code>DomainEventBusPublisher</code> after each <code>save()</code>.</li>
+<li><strong>Role:</strong> Repository decorator that publishes <code>$aggregate-&gt;getDomainEvents()</code> via <code>DomainEventBusPublisher</code> after each <code>save()</code>. It does not clear them: the wrapped repository must store the aggregate without its events (rebuild it with <code>build()</code>), or the next command that loads it publishes them again.</li>
 <li><strong>Usage:</strong> Abstract — cannot be instantiated directly. Extend it and implement your domain repository interface so command handlers can be typed against the domain port:</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="x">// Infrastructure layer of your bounded context</span>
@@ -1866,55 +1833,89 @@
 <span class="x">}</span>
 </code></pre></div>
 <p>This is necessary because PHP's type system has no runtime generics: <code>DomainEventPublishingRepository</code> only implements the base <code>Repository</code> interface, so passing it where a domain-specific <code>BankAccountRepository</code> is expected would cause a <code>TypeError</code>. The typed subclass bridges the gap with three lines of code.</p>
-<h3 id="inmemoryrepository-seedworkinfrastructureinmemoryrepository">InMemoryRepository (<code>SeedWork\Infrastructure\InMemoryRepository</code>)</h3>
-<ul>
-<li><strong>Role:</strong> Base for in-memory repository test doubles. Non-final; extend to add query methods or pre-seed data.</li>
-<li><strong>Usage:</strong> Extend per aggregate type.</li>
-</ul>
 <h3 id="integrationeventoutboxrecord-integrationeventoutboxrepository">IntegrationEventOutboxRecord / IntegrationEventOutboxRepository</h3>
 <ul>
-<li><strong>Role:</strong> Infrastructure outbox for integration events. <code>save()</code> is idempotent (keyed by <code>event.id</code>).</li>
+<li><strong>Role:</strong> Infrastructure outbox port for integration events; implement it over the same connection as the unit of work so the record is written in the command's transaction.</li>
+<li><strong>Repository methods:</strong> <code>save(IntegrationEvent $event): void</code> (idempotent by <code>event-&gt;id</code>), <code>findPending(int $limit = 100): array&lt;IntegrationEventOutboxRecord&gt;</code>, <code>markAsPublished(string $id): void</code>, <code>markAsFailed(string $id, string $error): void</code>.</li>
+<li><strong>Record:</strong> <code>id</code>, <code>event</code>, <code>status</code>, <code>attempts</code>, <code>createdAt</code>, <code>lastError</code>, <code>publishedAt</code>.</li>
 <li><strong>Status enum:</strong> <code>IntegrationEventOutboxStatus</code> — <code>Pending</code>, <code>Published</code>, <code>Failed</code>.</li>
-<li><strong>Spy:</strong> <code>IntegrationEventOutboxRepositorySpy</code> with <code>all()</code> and <code>reset()</code>.</li>
 </ul>
 <h3 id="outboxintegrationeventpublisher-seedworkinfrastructureoutboxintegrationeventpublisher">OutboxIntegrationEventPublisher (<code>SeedWork\Infrastructure\OutboxIntegrationEventPublisher</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Implements <code>IntegrationEventPublisher</code> via the outbox (persists to <code>IntegrationEventOutboxRepository</code>).</li>
 </ul>
-<h3 id="inmemoryintegrationeventpublisher-seedworkinfrastructureinmemoryintegrationeventpublisher">InMemoryIntegrationEventPublisher (<code>SeedWork\Infrastructure\InMemoryIntegrationEventPublisher</code>)</h3>
-<ul>
-<li><strong>Role:</strong> Spy implementation of <code>IntegrationEventPublisher</code> for tests. Captures events; does not execute them (integration events are for other bounded contexts).</li>
-<li><strong>Spy methods:</strong> <code>published(): array</code>, <code>reset()</code>.</li>
-</ul>
 <h3 id="taskoutboxrecord-taskoutboxrepository">TaskOutboxRecord / TaskOutboxRepository</h3>
 <ul>
-<li><strong>Role:</strong> Infrastructure outbox for background tasks. <code>save()</code> is idempotent (keyed by <code>task.id</code>).</li>
+<li><strong>Role:</strong> Infrastructure outbox port for background tasks; same transactional requirement as the integration event outbox.</li>
+<li><strong>Repository methods:</strong> <code>save(BackgroundTask $task): void</code> (idempotent by <code>task-&gt;id</code>), <code>findPending(int $limit = 100): array&lt;TaskOutboxRecord&gt;</code>, <code>markAsDelivered(string $id): void</code>, <code>markAsFailed(string $id, string $error): void</code>.</li>
+<li><strong>Record:</strong> <code>id</code>, <code>task</code>, <code>status</code>, <code>attempts</code>, <code>createdAt</code>, <code>lastError</code>, <code>deliveredAt</code>.</li>
 <li><strong>Status enum:</strong> <code>TaskOutboxStatus</code> — <code>Pending</code>, <code>Delivered</code>, <code>Failed</code>.</li>
-<li><strong>Spy:</strong> <code>TaskOutboxRepositorySpy</code> with <code>all()</code> and <code>reset()</code>.</li>
 </ul>
 <h3 id="outboxtaskscheduler-seedworkinfrastructureoutboxtaskscheduler">OutboxTaskScheduler (<code>SeedWork\Infrastructure\OutboxTaskScheduler</code>)</h3>
 <ul>
 <li><strong>Role:</strong> Implements <code>TaskScheduler</code> via the outbox (persists to <code>TaskOutboxRepository</code>).</li>
 </ul>
-<h3 id="inmemorytaskscheduler-seedworkinfrastructureinmemorytaskscheduler">InMemoryTaskScheduler (<code>SeedWork\Infrastructure\InMemoryTaskScheduler</code>)</h3>
-<ul>
-<li><strong>Role:</strong> Spy + dispatcher implementation of <code>TaskScheduler</code> for tests. Buffers tasks; executes them synchronously via <code>executeScheduled()</code>.</li>
-<li><strong>Usage:</strong> <code>register($type, $handler)</code> at setup; call <code>executeScheduled()</code> in functional tests to simulate the worker. <code>reset()</code> clears the scheduled list (handler registrations are preserved).</li>
-<li><strong>Spy methods:</strong> <code>scheduled(): array</code>, <code>reset()</code>.</li>
-</ul>
+<hr />
+<h2 id="testing-seedworktesting">Testing (<code>SeedWork\Testing</code>)</h2>
+<p>Test doubles. Not for production wiring.</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Implements</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>InMemoryRepository</code></td>
+<td><code>InMemoryRepositorySpy</code> (<code>Repository</code> + <code>all()</code>, <code>reset()</code>)</td>
+<td>Non-final; extend per aggregate with <code>@extends InMemoryRepository&lt;TId, TAggregate&gt;</code>. Stores the aggregate as saved, events included, so behind a <code>DomainEventPublishingRepository</code> the next load re-publishes them; the example writes its own repository that stores the <code>build()</code> form.</td>
+</tr>
+<tr>
+<td><code>DeferredDomainEventBusSpy</code></td>
+<td><code>DomainEventBusSpy</code> (<code>DomainEventBus</code> + <code>pending()</code>, <code>reset()</code>)</td>
+<td>A <code>DeferredDomainEventBus</code> whose buffer can be inspected; <code>reset()</code> clears it without the reentrancy guard.</td>
+</tr>
+<tr>
+<td><code>InMemoryIntegrationEventPublisher</code></td>
+<td><code>IntegrationEventPublisherSpy</code> (<code>published()</code>, <code>reset()</code>)</td>
+<td>Captures events; delivers nothing.</td>
+</tr>
+<tr>
+<td><code>InMemoryTaskScheduler</code></td>
+<td><code>TaskSchedulerSpy</code> (<code>scheduled()</code>, <code>register($type, $handler)</code>, <code>executeScheduled()</code>, <code>reset()</code>)</td>
+<td><code>executeScheduled()</code> runs the buffered tasks through the handlers registered by <code>type</code> (tasks with no handler are dropped); <code>reset()</code> keeps registrations.</td>
+</tr>
+<tr>
+<td><code>InMemoryIntegrationEventOutboxRepository</code></td>
+<td><code>IntegrationEventOutboxRepositorySpy</code> (<code>all()</code>, <code>reset()</code>)</td>
+<td>In-memory outbox for <code>OutboxIntegrationEventPublisher</code>.</td>
+</tr>
+<tr>
+<td><code>InMemoryTaskOutboxRepository</code></td>
+<td><code>TaskOutboxRepositorySpy</code> (<code>all()</code>, <code>reset()</code>)</td>
+<td>In-memory outbox for <code>OutboxTaskScheduler</code>.</td>
+</tr>
+</tbody>
+</table>
 <hr />
 <h2 id="composition-example">Composition example</h2>
 <div class="highlight"><pre><span></span><code><span class="x">// Composition root (e.g. a service container or bootstrap file)</span>
-<span class="x">$repository    = new InMemoryBankAccountRepository();   // implements BankAccountRepository</span>
+<span class="x">// One instance of this graph per request: the event buffer and the transaction are its state.</span>
+<span class="x">$repository    = new InMemoryBankAccountRepository($unitOfWork);   // implements BankAccountRepository</span>
 <span class="x">$domainBus     = new DeferredDomainEventBus();</span>
-<span class="x">$domainBus-&gt;subscribe(AccountOpened::class, new AccountOpenedDomainEventHandler($integrationPublisher));</span>
+<span class="x">$domainBus-&gt;subscribe(</span>
+<span class="x">    AccountOpened::class,</span>
+<span class="x">    new AccountOpenedDomainEventHandler($integrationPublisher, $taskScheduler, $requestContext),</span>
+<span class="x">);</span>
 
 <span class="x">// Typed decorator: satisfies BankAccountRepository while adding event publishing</span>
 <span class="x">$publishingRepository = new PublishingBankAccountRepository($repository, $domainBus);</span>
 
 <span class="x">$registry = new RegistryCommandBus();</span>
-<span class="x">$registry-&gt;register(OpenAccountCommand::class,  new OpenAccountCommandHandler($publishingRepository));</span>
-<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyCommandHandler($publishingRepository));</span>
+<span class="x">$registry-&gt;register(OpenAccountCommand::class,  new OpenAccountHandler($publishingRepository));</span>
+<span class="x">$registry-&gt;register(DepositMoneyCommand::class, new DepositMoneyHandler($publishingRepository));</span>
 
 <span class="x">$commandBus = (new CommandBusBuilder($registry))</span>
 <span class="x">    -&gt;withTransaction($unitOfWork)</span>
@@ -1924,9 +1925,10 @@
 <span class="x">// Entry point (controller, CLI, etc.)</span>
 <span class="x">$result = $commandBus-&gt;dispatch(new DepositMoneyCommand($accountId, 100, 'USD'));</span>
 <span class="x">if ($result-&gt;isFailed()) {</span>
-<span class="x">    // handle domain rejection</span>
+<span class="x">    // handle domain rejection: $result-&gt;errors()</span>
 <span class="x">}</span>
 </code></pre></div>
+<p>The full, tested version is <code>docs/examples/BankAccount/CompositionRoot.php</code>.</p>
 
 
 
@@ -1982,10 +1984,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.annotate", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="https://unpkg.com/mermaid@11/dist/mermaid.esm.min.mjs" type="module"></script>
       

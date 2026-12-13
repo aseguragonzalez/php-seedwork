@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Exceptions;
 
-final class InsufficientFundsException extends \DomainException
+final class InsufficientFunds extends \DomainException
 {
     public static function forWithdrawal(int $balance, int $requested): self
     {

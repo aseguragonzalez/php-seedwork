@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 namespace Examples\BankAccount\Domain\Entities;
 
-use Examples\BankAccount\Domain\Exceptions\BankAccountException;
+use Examples\BankAccount\Domain\Exceptions\InvalidBankAccountId;
 
 final readonly class BankAccountId
 {
     private function __construct(public string $value)
     {
-        if (empty($this->value)) {
-            throw new BankAccountException('Bank account id cannot be empty');
-        }
-
         if (!preg_match('/^acc-[a-z0-9.-]+$/', $this->value)) {
-            throw new BankAccountException('Bank account id must start with "acc-"');
+            throw new InvalidBankAccountId($this->value);
         }
     }
 

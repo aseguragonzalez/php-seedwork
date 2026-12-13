@@ -10,7 +10,7 @@ use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
 use SeedWork\Application\Command;
 
-final readonly class OpenAccountCommandHandler implements OpenAccount
+final readonly class OpenAccountHandler implements OpenAccount
 {
     public function __construct(
         private BankAccountRepository $repository,

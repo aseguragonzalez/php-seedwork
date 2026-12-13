@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyCommand;
-use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyCommandHandler;
+use Examples\BankAccount\Application\WithdrawMoney\WithdrawMoneyHandler;
 use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
@@ -35,7 +35,7 @@ final class WithdrawMoneyHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             WithdrawMoneyCommand::class,
-            new WithdrawMoneyCommandHandler($publishingRepo)
+            new WithdrawMoneyHandler($publishingRepo)
         );
         $bus = (new CommandBusBuilder($registry))
             ->withDomainEventCoordination($domainEventBus)
@@ -60,7 +60,7 @@ final class WithdrawMoneyHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             WithdrawMoneyCommand::class,
-            new WithdrawMoneyCommandHandler($publishingRepo)
+            new WithdrawMoneyHandler($publishingRepo)
         );
         $bus = (new CommandBusBuilder($registry))
             ->withDomainEventCoordination($domainEventBus)
@@ -84,7 +84,7 @@ final class WithdrawMoneyHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             WithdrawMoneyCommand::class,
-            new WithdrawMoneyCommandHandler($publishingRepo)
+            new WithdrawMoneyHandler($publishingRepo)
         );
         $bus = (new CommandBusBuilder($registry))
             ->withDomainEventCoordination($domainEventBus)

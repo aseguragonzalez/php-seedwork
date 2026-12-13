@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Examples\BankAccount\Tests;
 
 use Examples\BankAccount\Application\DepositMoney\DepositMoneyCommand;
-use Examples\BankAccount\Application\DepositMoney\DepositMoneyCommandHandler;
+use Examples\BankAccount\Application\DepositMoney\DepositMoneyHandler;
 use Examples\BankAccount\Domain\Entities\BankAccount;
 use Examples\BankAccount\Domain\ValueObjects\AccountBalance;
 use Examples\BankAccount\Domain\ValueObjects\Currency;
@@ -35,7 +35,7 @@ final class DepositMoneyHandlerTest extends TestCase
         $registry = new RegistryCommandBus();
         $registry->register(
             DepositMoneyCommand::class,
-            new DepositMoneyCommandHandler($publishingRepo)
+            new DepositMoneyHandler($publishingRepo)
         );
         $bus = (new CommandBusBuilder($registry))
             ->withDomainEventCoordination($domainEventBus)
