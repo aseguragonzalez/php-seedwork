@@ -23,8 +23,10 @@ https://github.com/aseguragonzalez/php-seedwork/tree/main/docs (latest version, 
 When a guide and `vendor/aseguragonzalez/php-seedwork/src/` disagree, the source wins.
 
 When the repository has no code of its own yet, take `examples/BankAccount/` as the structural reference: its folder
-layout, one folder per use case under `Application/`, one exception class per domain rule, and a composition root
-outside the layers. When the repository already has code, follow its existing conventions first and use the docs for
+layout, one folder per use case under `Application/` (`<UseCase>` interface, `<UseCase>Command` or `<UseCase>Query`,
+`<UseCase>Handler`), one exception class per domain rule named after the rule with no `Exception` suffix, integration
+event and task types in kebab-case namespaced by bounded context, and a composition root outside the layers. The full
+list is coding-standards "Naming Conventions". When the repository already has code, follow its existing conventions first and use the docs for
 what it doesn't show.
 
 ## What to read for each task
@@ -51,6 +53,9 @@ Wiring a command bus with `CommandBusBuilder`: the first step declared is the ou
 `->withTransaction($unitOfWork)` before `->withDomainEventCoordination($domainEventBus)`, so domain event handlers, and
 the outbox writes they make, run inside the transaction, before the commit. `use()` steps follow the same rule.
 
+Publishing an integration event or scheduling a background task: the aggregate records a domain event, and that
+event's domain event handler publishes or schedules, never the command handler.
+
 Adding a domain event handler: subscribe it on the `DeferredDomainEventBus` in the composition root, the same instance
 the `DomainEventPublishingRepository` subclass publishes to.
 
@@ -65,7 +70,7 @@ the `DomainEventPublishingRepository` subclass publishes to.
 - `DeferredDomainEventBus`, the unit of work's session and the request context are instance state: build them per
   request, never as container singletons in a long-running worker (Swoole, RoadRunner, FrankenPHP worker mode).
 - Only a `\DomainException` thrown by a command handler becomes `Result::failed()`; its code is the short class name in
-  snake_case, so name one class per rule. `ValidationErrors` is thrown by the command or query constructor, before the
+  snake_case (`InsufficientFunds` → `insufficient_funds`), so name one class per rule. `ValidationErrors` is thrown by the command or query constructor, before the
   bus. The query bus maps nothing, and a `\ValueError` from `Enum::from()` escapes both buses: validate input in the
   command or query's `validate()`.
 - The base classes are `readonly`: subclasses must be declared `readonly`. `AggregateRoot`, `Entity`, `ValueObject`,
