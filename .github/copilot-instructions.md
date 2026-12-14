@@ -2,8 +2,8 @@
 
 This repository's authoritative agent/contributor instructions live in
 [`CLAUDE.md`](../CLAUDE.md) at the repository root. Read it first — it covers the
-architecture, workflow (issue-first, English-only artifacts), commit/PR conventions,
-key coding rules, testing, and the code review checklist.
+environment, the checks CI runs and the commit-type → release rules, and points to the
+shipped docs for architecture and coding standards.
 
 This file previously duplicated that content and drifted out of sync with it (stale
 `make` targets such as `make format`/`make lint`/`make static-analyse`, and references

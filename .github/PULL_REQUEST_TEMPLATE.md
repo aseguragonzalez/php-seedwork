@@ -24,4 +24,4 @@ Closes #
 - [ ] `docs/component-reference.md`, `docs/coding-standards.md`, and the BankAccount
   example were updated if this change affects them.
 - [ ] Commit type and PR title follow Conventional Commits and match the changed layer
-  (see `CLAUDE.md` — "Commit and PR conventions"). Breaking changes use `!`.
+  (see `CLAUDE.md` — "Releases"). Breaking changes use `!`.
