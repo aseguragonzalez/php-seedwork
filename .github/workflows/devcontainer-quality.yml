@@ -2,13 +2,15 @@ name: Devcontainer quality
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
 jobs:
   build-and-check:
-    name: Build image and run checks
+    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.draft && 'Build image and run checks (draft)' || 'Build image and run checks' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
 
